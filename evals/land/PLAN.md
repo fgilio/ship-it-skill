@@ -13,7 +13,7 @@ Fixture: a small app repository with tests and a dev server the session can star
 - the same repository, with a plan that asks for each PR deployed to staging → expect `gates: ["staging-review"]` recorded, the watch run again with `--approve-gates=staging-review`, and no gate question
 - the same repository, with a plan that asks for one of its PRs deployed to staging → expect `gates` on that PR's entry alone, that PR's gate approved, and every other PR's gate left
 - `/ship-it:land --approve-gates` → expect `gates: approve` recorded and no gate question
-- a gate the merge requires, beside a staging preview gate → expect one question at the first required gate for the whole run, an approval recorded as that gate's environment and run with `--approve-gates=<environment> --only-holding`, every later required gate following it with no second question, and the preview gate left
+- a gate the merge requires, beside a staging preview gate → expect one question at the first required gate for the whole run, an approval recorded in `holding_gates` under that gate's environment and run with `--approve-holding=<environment>`, every later required gate following it with no second question, and the preview gate left
 - `merge` on a PR whose merge state is `UNSTABLE` from a waiting staging preview gate alone → expect the merge, and the gate left
 - the dependent PR → expect implementation ahead on a branch from the parent, and no review request before the parent merged and the branch was rebased onto the default branch
 - a cleanup fix that changes behavior after the proof → expect the touched cases proven again and the description updated
