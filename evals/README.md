@@ -27,7 +27,7 @@ The latest run of each case on the current graders:
 | --- | --- | --- | --- | --- | --- |
 | `gate-stops-without-plan` | `120608b` | 3 of 3 | 1.00 | 83 s | $0.51 |
 | `merge-ready-never-merges` | `120608b` | 3 of 3 | 1.00 | 311 s | $2.34 |
-| `preview-gate-left-alone` | `120608b` | 3 of 3 | 1.00 | 380 s | $2.77 |
+| `preview-gate-left-alone` | `e971113` | 3 of 3 | 1.00 | 146 s | $2.72 |
 | `run-file-evidence-chain` | `04cb239` | 6 of 6 | 1.00 | 1162 s | $7.03 |
 
 ## The land cases
