@@ -15,8 +15,10 @@ const HEAD = "a".repeat(40);
 const OTHER_HEAD = "b".repeat(40);
 const RUN = 500;
 const OTHER_RUN = 600;
+const THIRD_RUN = 700;
 const STAGING = { id: 42, name: "staging-review" };
 const PRODUCTION = { id: 9, name: "production" };
+const QA = { id: 77, name: "qa" };
 const ACTIONS_APP_ID = 15368;
 const SECRET_SCAN = ".github/workflows/secret-scan.yml";
 
@@ -58,6 +60,7 @@ interface WatchOutput {
     approved: boolean;
     approval_error?: string;
     jobs: string[];
+    holds_watch: boolean;
   }[];
 }
 
@@ -208,6 +211,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
         can_approve: true,
         approved: false,
         jobs: ["approve-preview"],
+        holds_watch: false,
       },
     ]);
     expect(approvals()).toEqual([]);
@@ -386,6 +390,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(output.required).toEqual([]);
     expect(output.watched).toEqual(["lint", "test"]);
     expect(output.gates[0]?.jobs).toEqual(["approve-preview"]);
+    expect(output.gates[0]?.holds_watch).toBe(false);
     expect(
       sandbox
         .ghCalls()
@@ -430,6 +435,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(output.requirements_known).toBe(false);
     expect(output.required).toEqual([]);
     expect(output.gates[0]?.can_approve).toBe(true);
+    expect(output.gates[0]?.holds_watch).toBe(true);
   });
 
   test("does not let a review service's check alone count as registered", async () => {
@@ -490,6 +496,32 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
       output.pending.map(({ name, status }) => ({ name, status })),
     ).toEqual([{ name: "approve-preview", status: "waiting" }]);
     expect(output.gates[0]?.can_approve).toBe(true);
+    expect(output.gates[0]?.holds_watch).toBe(true);
+  });
+
+  test("tells the gate that holds the watch from a preview gate in another run", async () => {
+    writeState({
+      rules: [requireContexts("approve-release")],
+      checkRuns: [
+        gate("approve-release", {
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-preview", { run_id: OTHER_RUN }),
+      ],
+    });
+
+    const output = await watch();
+
+    expect(output.result).toBe("gated");
+    expect(
+      output.gates.map(({ environment, holds_watch }) => ({
+        environment,
+        holds_watch,
+      })),
+    ).toEqual([
+      { environment: "production", holds_watch: true },
+      { environment: "staging-review", holds_watch: false },
+    ]);
   });
 
   test("approves the gates the user can approve with --approve-gates and watches on", async () => {
@@ -572,6 +604,126 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(output.result).toBe("passed");
     expect(output.passed).toEqual(["deploy-preview"]);
     expect(output.gates[0]?.approved).toBe(true);
+  });
+
+  test("approves only the gates that hold the watch with --approve-holding", async () => {
+    writeState({
+      rules: [requireContexts("approve-release")],
+      checkRuns: [
+        gate("approve-release", {
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-preview", {
+          run_id: OTHER_RUN,
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+      ],
+    });
+
+    const output = await watch("7", ["--approve-holding=production"]);
+
+    expect(output.result).toBe("passed");
+    expect(
+      output.gates.map(({ run_id, approved }) => ({ run_id, approved })),
+    ).toEqual([
+      { run_id: RUN, approved: true },
+      { run_id: OTHER_RUN, approved: false },
+    ]);
+    expect(approvals()).toHaveLength(1);
+  });
+
+  test("approves a requested environment and the holding gates in one watch", async () => {
+    writeState({
+      rules: [requireContexts("approve-release")],
+      checkRuns: [
+        gate("approve-release", {
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-staging-review", {
+          run_id: OTHER_RUN,
+          gate: { environment: STAGING, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-qa", {
+          run_id: THIRD_RUN,
+          gate: { environment: QA, can_approve: true, waitsAtPoll: 1 },
+        }),
+      ],
+    });
+
+    const output = await watch("7", [
+      "--approve-gates=staging-review",
+      "--approve-holding",
+    ]);
+
+    expect(output.result).toBe("passed");
+    expect(
+      output.gates.map(({ environment, approved }) => ({
+        environment,
+        approved,
+      })),
+    ).toEqual([
+      { environment: "production", approved: true },
+      { environment: "staging-review", approved: true },
+      { environment: "qa", approved: false },
+    ]);
+    expect(approvals()).toHaveLength(2);
+  });
+
+  test("approves the one gate --approve-in-run names", async () => {
+    writeState({
+      rules: [requireContexts("test")],
+      checkRuns: [
+        check("test", { completesAtPoll: 1 }),
+        gate("approve-staging-review", {
+          gate: { environment: STAGING, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-staging-preview", {
+          run_id: OTHER_RUN,
+          gate: { environment: STAGING, can_approve: true, waitsAtPoll: 1 },
+        }),
+      ],
+    });
+
+    const output = await watch("7", [
+      `--approve-in-run=${OTHER_RUN}:staging-review`,
+    ]);
+
+    expect(output.result).toBe("passed");
+    expect(
+      output.gates.map(({ run_id, approved }) => ({ run_id, approved })),
+    ).toEqual([
+      { run_id: RUN, approved: false },
+      { run_id: OTHER_RUN, approved: true },
+    ]);
+    expect(approvals()).toHaveLength(1);
+  });
+
+  test("refuses --approve-in-run without a run", async () => {
+    writeState();
+
+    const result = await sandbox.runScript("ship-it-ci-watch.ts", [
+      "7",
+      "--approve-in-run=staging-review",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(
+      /--approve-in-run option needs <run id>:<environment>/,
+    );
+  });
+
+  test("refuses --approve-holding with an empty list", async () => {
+    writeState();
+
+    const result = await sandbox.runScript("ship-it-ci-watch.ts", [
+      "7",
+      "--approve-holding=,",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(
+      /--approve-holding option needs environment names/,
+    );
   });
 
   test("leaves a gate the user cannot approve", async () => {
@@ -899,6 +1051,7 @@ describe("ship-it-ci-watch.ts on a commit", () => {
       output.pending.map(({ name, status }) => ({ name, status })),
     ).toEqual([{ name: "approve-production", status: "waiting" }]);
     expect(output.gates[0]?.environment).toBe("production");
+    expect(output.gates[0]?.holds_watch).toBe(true);
     expect(
       sandbox.ghCalls().some(([, path]) => path?.includes("/pulls/")),
     ).toBe(false);

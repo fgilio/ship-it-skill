@@ -34,7 +34,8 @@ status checks, and the jobs of the required workflows. When they name
 none, it covers every check on the head except a review service's
 (<service>-review:<kind>) and the manual gates. A job that waits for an
 environment's reviewers is a manual gate: the watch never waits for one
-unless the merge requires it, and lists each in "gates". A job that
+unless the merge requires it, and lists each in "gates", with
+"holds_watch" true when a watched check waits in its run. A job that
 waits for an environment's timer goes on by itself, so the watch waits.
 
 For a commit, the watch covers every check except a review service's,
@@ -42,7 +43,10 @@ gates included, so a run that waits for a reviewer ends it as "gated".
 
 --approve-gates approves each gate the user can approve, with the
 environment's pending deployment, and keeps watching. With a value, it
-approves the named environments only.
+approves the named environments only. --approve-holding does the same
+for the gates that hold the watch, and leaves every other gate.
+--approve-in-run approves one gate: the named environment's, in the
+named run.
 
 Results: passed, failed, gated, none (no check registered in time),
 timeout, superseded (the head moved) and closed (the pull request closed).
@@ -59,10 +63,13 @@ Options:
   --interval <seconds>              Time between reads (default: 30)
   --register <minutes>              How long the checks get to register while nothing runs (default: 2)
   --first-check <minutes>           How long a head with nothing on it waits for its first check or run (default: 5)
-  --approve-gates[=<environment>,...]  Approve each manual gate the user can approve, or those of the named environments
+  --approve-gates[=<environment>,...]    Approve each manual gate the user can approve, or those of the named environments
+  --approve-holding[=<environment>,...]  Approve only the gates that hold the watch, each one or those of the named environments
+  --approve-in-run <run id>:<environment>  Approve that environment's gate in that run alone (several with commas)
 `;
 
 const COMMIT_SHA = /^[0-9a-f]{7,40}$/i;
+const GATE_REFERENCE = /^(\d+):(.+)$/;
 const ACTIONS_JOB_URL = /\/actions\/runs\/(\d+)(?:\/jobs?\/(\d+))?/;
 const WORKFLOW_PATH = /(\.github\/workflows\/[^@]+)/;
 
@@ -128,6 +135,23 @@ interface Requirements {
   contexts: RequiredContext[];
   workflows: string[];
   known: boolean;
+}
+
+/**
+ * The environments an approval option covers: undefined without the
+ * option, null for every environment, or the names given.
+ */
+type ApprovedEnvironments = string[] | null | undefined;
+
+interface GateReference {
+  run_id: number;
+  environment: string;
+}
+
+interface Approving {
+  gates: ApprovedEnvironments;
+  holding: ApprovedEnvironments;
+  inRun: GateReference[];
 }
 
 interface Ending {
@@ -426,6 +450,15 @@ class Watch {
     return this.watched.filter((check) => this.isHeldByGate(check));
   }
 
+  /**
+   * Whether a watched check waits in the gate's run, so the watch cannot
+   * pass until the gate is approved. Two gates of one run both hold it,
+   * since a waiting job does not name its environment.
+   */
+  holdsWatch(gate: Gate): boolean {
+    return this.gatedWatched.some((check) => check.run_id === gate.run_id);
+  }
+
   get pending(): Check[] {
     return this.watched.filter(
       (check) => check.status !== "completed" && !this.isHeldByGate(check),
@@ -433,20 +466,29 @@ class Watch {
   }
 
   /**
-   * Approves each gate the user can approve, all of them or those of the
-   * named environments, and says how many it approved, so the next read
-   * sees the run move on. A refusal stays on the gate, so the result
+   * Approves each gate the user can approve that an option covers, and
+   * says how many it approved, so the next read sees the run move on.
+   * `gates` covers its environments' gates, and `holding` only the ones
+   * that hold the watch. A refusal stays on the gate, so the result
    * still names it.
    */
-  approveGates(environments: string[] | null): number {
+  approveGates(approving: Approving): number {
     let approved = 0;
 
     for (const gate of this.gates.values()) {
+      const permitted =
+        covers(approving.gates, gate) ||
+        (covers(approving.holding, gate) && this.holdsWatch(gate)) ||
+        approving.inRun.some(
+          ({ run_id, environment }) =>
+            run_id === gate.run_id && environment === gate.environment,
+        );
+
       if (
         gate.approved ||
         gate.approval_error ||
         !gate.can_approve ||
-        (environments !== null && !environments.includes(gate.environment))
+        !permitted
       ) {
         continue;
       }
@@ -515,7 +557,9 @@ class Watch {
         })),
       ],
       missing: this.missing,
-      gates: [...this.gates.values()],
+      gates: [...this.gates.values()].map((gate) =>
+        Object.assign({}, gate, { holds_watch: this.holdsWatch(gate) }),
+      ),
     });
   }
 }
@@ -534,8 +578,15 @@ function answers(check: Check, context: RequiredContext): boolean {
 await main(async () => {
   const { flags, positionals } = parseArguments(process.argv.slice(2), {
     usage: USAGE,
-    valueFlags: ["repo", "timeout", "interval", "register", "first-check"],
-    optionalValueFlags: ["approve-gates"],
+    valueFlags: [
+      "repo",
+      "timeout",
+      "interval",
+      "register",
+      "first-check",
+      "approve-in-run",
+    ],
+    optionalValueFlags: ["approve-gates", "approve-holding"],
   });
   const [target] = positionals;
 
@@ -557,7 +608,11 @@ await main(async () => {
     positiveNumber(flags.register ?? 2, "register", USAGE) * 60_000;
   const firstCheckMs =
     positiveNumber(flags["first-check"] ?? 5, "first-check", USAGE) * 60_000;
-  const approving = approvedEnvironments(flags["approve-gates"]);
+  const approving: Approving = {
+    gates: approvedEnvironments("approve-gates", flags["approve-gates"]),
+    holding: approvedEnvironments("approve-holding", flags["approve-holding"]),
+    inRun: gateReferences(flags["approve-in-run"]),
+  };
 
   const subject = COMMIT_SHA.test(target)
     ? commitSubject(repository, target)
@@ -585,7 +640,7 @@ await main(async () => {
 
     watch.read();
 
-    if (approving !== undefined && watch.approveGates(approving) > 0) {
+    if (watch.approveGates(approving) > 0) {
       continue;
     }
 
@@ -645,13 +700,17 @@ await main(async () => {
   }
 });
 
-/**
- * The environments --approve-gates covers: undefined without the flag,
- * null for every environment, or the names given.
- */
+function covers(environments: ApprovedEnvironments, gate: Gate): boolean {
+  return (
+    environments !== undefined &&
+    (environments === null || environments.includes(gate.environment))
+  );
+}
+
 function approvedEnvironments(
+  option: string,
   flag: string | true | undefined,
-): string[] | null | undefined {
+): ApprovedEnvironments {
   if (flag === undefined) {
     return undefined;
   }
@@ -667,11 +726,33 @@ function approvedEnvironments(
 
   if (names.length === 0) {
     throw new ScriptError(
-      `The --approve-gates option needs environment names, got "${flag}".\n\n${USAGE}`,
+      `The --${option} option needs environment names, got "${flag}".\n\n${USAGE}`,
     );
   }
 
   return names;
+}
+
+/**
+ * The gates --approve-in-run names, each as `<run id>:<environment>`.
+ * The run comes first, so an environment's name can hold any character.
+ */
+function gateReferences(flag: string | undefined): GateReference[] {
+  return (flag ?? "")
+    .split(",")
+    .map((reference) => reference.trim())
+    .filter(Boolean)
+    .map((reference) => {
+      const [, runId, environment] = GATE_REFERENCE.exec(reference) ?? [];
+
+      if (runId === undefined || environment === undefined) {
+        throw new ScriptError(
+          `The --approve-in-run option needs <run id>:<environment>, got "${reference}".\n\n${USAGE}`,
+        );
+      }
+
+      return { run_id: Number(runId), environment };
+    });
 }
 
 function commitSubject(repository: string, sha: string): Subject {

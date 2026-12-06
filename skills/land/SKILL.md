@@ -18,7 +18,7 @@ GitHub calls below use `gh`. When `gh api repos/{owner}/{repo}` fails (no `gh`, 
 
 ## 0. Continue
 
-When a run file of this repository (section 4) still has PRs that are not done, or a `guard.when` of `end` with a `guard.status` other than `done`, ask once whether to continue it. Yes: check each PR's state on GitHub, start each at its recorded step, run section 7 when it applies, and skip sections 1 to 3. A run file whose `guard` is `true` or `false` was written before `guard.when` existed: read `true` as `rounds` and `false` as `off`. No: start at the gate, and the old run file stays as the record.
+When a run file of this repository (section 4) still has PRs that are not done, or a `guard.when` of `end` with a `guard.status` other than `done`, ask once whether to continue it. Yes: check each PR's state on GitHub, start each at its recorded step, run section 7 when it applies, and skip sections 1 to 3. A run file whose `guard` is `true` or `false` was written before `guard.when` existed: read `true` as `rounds` and `false` as `off`. One whose `gates` is `leave` or `ask` was written before `holding_gates` existed: read it as that answer for every environment. No: start at the gate, and the old run file stays as the record.
 
 ## 1. Gate
 
@@ -44,18 +44,18 @@ One AskUserQuestion, holding only the questions `$ARGUMENTS` does not answer:
   - `rounds`: each review round hands its findings to guard, so a check can open while the PR is still in review.
   - `off`: no guard. The report lists the findings a check could have caught.
 
-**Manual gates** are not asked here, since most repositories have none. The first CI watch that meets one asks, as `ci-watch.md` says, once for the whole run: the answer is recorded as `gates` in the run file (`approve`, `ask` or `leave`), and every later watch of the run follows it. `--approve-gates` in `$ARGUMENTS` records `approve` without asking.
+**Manual gates** are not asked here. A gate that holds no watch, such as each PR's staging preview, is left without a question, as `ci-watch.md` says, unless the user asked for that deploy. `--approve-gates` in `$ARGUMENTS` records `gates: approve` in the run file. A plan or request that asks for a deploy to an environment records that environment: as the run's `gates` when it covers every PR (`gates: ["staging-review"]`), and as `gates` on a PR's own entry when it names that PR. Only a gate that holds a watch asks: once per environment for the whole run, and again at each such gate while the answer is `ask`. The answer is recorded apart, as the run's `holding_gates`: each environment with `approve`, `leave` or `ask` (`{"production": "approve"}`). Every later watch passes the run's `gates` and its own PR's to `--approve-gates`, and the environments `holding_gates` approves to `--approve-holding`.
 
 ## 4. Run file
 
-Write the run to `~/.claude/ship-it/runs/<owner>/<repo>/<plan slug>.json` before the first PR, and update it after every step. The plan slug is the goal in a few kebab-case words (`invoice-pdf-download`). A PR's `base` is the commit its branch starts from: the default branch's commit it was cut from, or its parent's last commit for a PR taken ahead. `guard.when` is `end`, `rounds` or `off`. With `end`, `guard.status` is `pending` until section 7 runs, `waiting` while guard holds candidates for a later decision round, and `done` after, and `guard.prs` lists the PRs its pass covered. `gates` appears once a CI watch met a manual gate and the user answered for the run.
+Write the run to `~/.claude/ship-it/runs/<owner>/<repo>/<plan slug>.json` before the first PR, and update it after every step. The plan slug is the goal in a few kebab-case words (`invoice-pdf-download`). A PR's `base` is the commit its branch starts from: the default branch's commit it was cut from, or its parent's last commit for a PR taken ahead. `guard.when` is `end`, `rounds` or `off`. With `end`, `guard.status` is `pending` until section 7 runs, `waiting` while guard holds candidates for a later decision round, and `done` after, and `guard.prs` lists the PRs its pass covered. `gates` appears only when the user asked for a deploy behind a manual gate, and `holding_gates` only when the user answered for a gate that held a watch, as section 3 says. Without `gates`, every gate that holds no watch is left.
 
 ```json
 {
   "plan": "Customers can download each invoice as a PDF",
   "mode": "merge-ready",
   "guard": { "when": "end", "status": "pending" },
-  "gates": "approve",
+  "gates": ["staging-review"],
   "prs": [
     { "title": "Log invoice downloads", "branch": "invoice-download-log", "depends_on": [], "number": 40, "step": "merged", "base": "77ad0e4", "proof_head": "e51b9c3" },
     { "title": "Render invoices to PDF", "branch": "invoice-pdf", "depends_on": [{ "title": "Log invoice downloads", "needs": "evidence" }], "number": 41, "step": "review", "base": "9b1e0c2", "proof_head": "3f2c1aa" }
