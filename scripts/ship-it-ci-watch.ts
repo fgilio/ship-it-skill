@@ -44,8 +44,9 @@ gates included, so a run that waits for a reviewer ends it as "gated".
 --approve-gates approves each gate the user can approve, with the
 environment's pending deployment, and keeps watching. With a value, it
 approves the named environments only. --approve-holding does the same
-for the gates that hold the watch, and leaves every other gate. A name
-can carry a run, as <environment>@<run id>, for that run's gate alone.
+for the gates that hold the watch, and leaves every other gate.
+--approve-in-run approves one gate: the named environment's, in the
+named run.
 
 Results: passed, failed, gated, none (no check registered in time),
 timeout, superseded (the head moved) and closed (the pull request closed).
@@ -64,9 +65,11 @@ Options:
   --first-check <minutes>           How long a head with nothing on it waits for its first check or run (default: 5)
   --approve-gates[=<environment>,...]    Approve each manual gate the user can approve, or those of the named environments
   --approve-holding[=<environment>,...]  Approve only the gates that hold the watch, each one or those of the named environments
+  --approve-in-run <run id>:<environment>  Approve that environment's gate in that run alone (several with commas)
 `;
 
 const COMMIT_SHA = /^[0-9a-f]{7,40}$/i;
+const GATE_REFERENCE = /^(\d+):(.+)$/;
 const ACTIONS_JOB_URL = /\/actions\/runs\/(\d+)(?:\/jobs?\/(\d+))?/;
 const WORKFLOW_PATH = /(\.github\/workflows\/[^@]+)/;
 
@@ -135,15 +138,20 @@ interface Requirements {
 }
 
 /**
- * The gates an approval option covers: undefined without the option,
- * null for every environment, or the names given, each an environment
- * or one run's gate as `<environment>@<run id>`.
+ * The environments an approval option covers: undefined without the
+ * option, null for every environment, or the names given.
  */
 type ApprovedEnvironments = string[] | null | undefined;
+
+interface GateReference {
+  run_id: number;
+  environment: string;
+}
 
 interface Approving {
   gates: ApprovedEnvironments;
   holding: ApprovedEnvironments;
+  inRun: GateReference[];
 }
 
 interface Ending {
@@ -470,7 +478,11 @@ class Watch {
     for (const gate of this.gates.values()) {
       const permitted =
         covers(approving.gates, gate) ||
-        (covers(approving.holding, gate) && this.holdsWatch(gate));
+        (covers(approving.holding, gate) && this.holdsWatch(gate)) ||
+        approving.inRun.some(
+          ({ run_id, environment }) =>
+            run_id === gate.run_id && environment === gate.environment,
+        );
 
       if (
         gate.approved ||
@@ -566,7 +578,14 @@ function answers(check: Check, context: RequiredContext): boolean {
 await main(async () => {
   const { flags, positionals } = parseArguments(process.argv.slice(2), {
     usage: USAGE,
-    valueFlags: ["repo", "timeout", "interval", "register", "first-check"],
+    valueFlags: [
+      "repo",
+      "timeout",
+      "interval",
+      "register",
+      "first-check",
+      "approve-in-run",
+    ],
     optionalValueFlags: ["approve-gates", "approve-holding"],
   });
   const [target] = positionals;
@@ -592,6 +611,7 @@ await main(async () => {
   const approving: Approving = {
     gates: approvedEnvironments("approve-gates", flags["approve-gates"]),
     holding: approvedEnvironments("approve-holding", flags["approve-holding"]),
+    inRun: gateReferences(flags["approve-in-run"]),
   };
 
   const subject = COMMIT_SHA.test(target)
@@ -683,9 +703,7 @@ await main(async () => {
 function covers(environments: ApprovedEnvironments, gate: Gate): boolean {
   return (
     environments !== undefined &&
-    (environments === null ||
-      environments.includes(gate.environment) ||
-      environments.includes(`${gate.environment}@${gate.run_id}`))
+    (environments === null || environments.includes(gate.environment))
   );
 }
 
@@ -713,6 +731,28 @@ function approvedEnvironments(
   }
 
   return names;
+}
+
+/**
+ * The gates --approve-in-run names, each as `<run id>:<environment>`.
+ * The run comes first, so an environment's name can hold any character.
+ */
+function gateReferences(flag: string | undefined): GateReference[] {
+  return (flag ?? "")
+    .split(",")
+    .map((reference) => reference.trim())
+    .filter(Boolean)
+    .map((reference) => {
+      const [, runId, environment] = GATE_REFERENCE.exec(reference) ?? [];
+
+      if (runId === undefined || environment === undefined) {
+        throw new ScriptError(
+          `The --approve-in-run option needs <run id>:<environment>, got "${reference}".\n\n${USAGE}`,
+        );
+      }
+
+      return { run_id: Number(runId), environment };
+    });
 }
 
 function commitSubject(repository: string, sha: string): Subject {

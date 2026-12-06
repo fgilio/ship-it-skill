@@ -669,7 +669,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(approvals()).toHaveLength(2);
   });
 
-  test("approves the one gate a name with a run points at", async () => {
+  test("approves the one gate --approve-in-run names", async () => {
     writeState({
       rules: [requireContexts("test")],
       checkRuns: [
@@ -685,7 +685,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     });
 
     const output = await watch("7", [
-      `--approve-gates=staging-review@${OTHER_RUN}`,
+      `--approve-in-run=${OTHER_RUN}:staging-review`,
     ]);
 
     expect(output.result).toBe("passed");
@@ -696,6 +696,20 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
       { run_id: OTHER_RUN, approved: true },
     ]);
     expect(approvals()).toHaveLength(1);
+  });
+
+  test("refuses --approve-in-run without a run", async () => {
+    writeState();
+
+    const result = await sandbox.runScript("ship-it-ci-watch.ts", [
+      "7",
+      "--approve-in-run=staging-review",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(
+      /--approve-in-run option needs <run id>:<environment>/,
+    );
   });
 
   test("refuses --approve-holding with an empty list", async () => {
