@@ -427,7 +427,11 @@ function runStatus(runId: number): string {
     return "waiting";
   }
 
-  return checks.every((check) => check?.status === "completed")
+  // GitHub ends a run once each job has a conclusion, even when a job's
+  // check run still says `in_progress`.
+  return checks.every(
+    (check) => check?.status === "completed" || check?.conclusion,
+  )
     ? "completed"
     : "in_progress";
 }

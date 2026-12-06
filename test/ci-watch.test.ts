@@ -1030,6 +1030,23 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
 });
 
 describe("ship-it-ci-watch.ts on a commit", () => {
+  test("counts a check run that has a conclusion as ended, whatever its status says", async () => {
+    writeState({
+      checkRuns: [
+        check("test", { completesAtPoll: 1 }),
+        check("shell", { status: "in_progress", conclusion: "success" }),
+        check("lint", { status: "in_progress", conclusion: "failure" }),
+      ],
+    });
+
+    const output = await watch(HEAD);
+
+    expect(output.result).toBe("failed");
+    expect(output.passed).toEqual(["shell", "test"]);
+    expect(output.failed.map(({ name }) => name)).toEqual(["lint"]);
+    expect(output.pending).toEqual([]);
+  });
+
   test("ends as gated when a run waits for a reviewer", async () => {
     writeState({
       checkRuns: [
