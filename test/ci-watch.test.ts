@@ -669,29 +669,33 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(approvals()).toHaveLength(2);
   });
 
-  test("marks the gate of an environment a rule requires a deployment to", async () => {
+  test("approves the one gate a name with a run points at", async () => {
     writeState({
-      rules: [
-        requireContexts("test"),
-        {
-          type: "required_deployments",
-          parameters: { required_deployment_environments: ["staging-review"] },
-        },
-      ],
+      rules: [requireContexts("test")],
       checkRuns: [
         check("test", { completesAtPoll: 1 }),
         gate("approve-staging-review", {
+          gate: { environment: STAGING, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-staging-preview", {
           run_id: OTHER_RUN,
           gate: { environment: STAGING, can_approve: true, waitsAtPoll: 1 },
         }),
       ],
     });
 
-    const output = await watch("7");
+    const output = await watch("7", [
+      `--approve-gates=staging-review@${OTHER_RUN}`,
+    ]);
 
     expect(output.result).toBe("passed");
-    expect(output.gates.map(({ holds_watch }) => holds_watch)).toEqual([true]);
-    expect(approvals()).toEqual([]);
+    expect(
+      output.gates.map(({ run_id, approved }) => ({ run_id, approved })),
+    ).toEqual([
+      { run_id: RUN, approved: false },
+      { run_id: OTHER_RUN, approved: true },
+    ]);
+    expect(approvals()).toHaveLength(1);
   });
 
   test("refuses --approve-holding with an empty list", async () => {

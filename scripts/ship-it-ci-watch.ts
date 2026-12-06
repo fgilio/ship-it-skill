@@ -20,7 +20,6 @@ import {
   resolveRepository,
   sleep,
   stringOrNull,
-  strings,
 } from "./lib";
 import type { JsonRecord } from "./lib";
 
@@ -36,10 +35,8 @@ none, it covers every check on the head except a review service's
 (<service>-review:<kind>) and the manual gates. A job that waits for an
 environment's reviewers is a manual gate: the watch never waits for one
 unless the merge requires it, and lists each in "gates", with
-"holds_watch" true when a watched check waits in its run, or when a
-rule requires a deployment to its environment before the merge. A job
-that waits for an environment's timer goes on by itself, so the watch
-waits.
+"holds_watch" true when a watched check waits in its run. A job that
+waits for an environment's timer goes on by itself, so the watch waits.
 
 For a commit, the watch covers every check except a review service's,
 gates included, so a run that waits for a reviewer ends it as "gated".
@@ -47,7 +44,8 @@ gates included, so a run that waits for a reviewer ends it as "gated".
 --approve-gates approves each gate the user can approve, with the
 environment's pending deployment, and keeps watching. With a value, it
 approves the named environments only. --approve-holding does the same
-for the gates that hold the watch, and leaves every other gate.
+for the gates that hold the watch, and leaves every other gate. A name
+can carry a run, as <environment>@<run id>, for that run's gate alone.
 
 Results: passed, failed, gated, none (no check registered in time),
 timeout, superseded (the head moved) and closed (the pull request closed).
@@ -133,13 +131,13 @@ interface RequiredContext {
 interface Requirements {
   contexts: RequiredContext[];
   workflows: string[];
-  deploymentEnvironments: string[];
   known: boolean;
 }
 
 /**
- * The environments an approval option covers: undefined without the
- * option, null for every environment, or the names given.
+ * The gates an approval option covers: undefined without the option,
+ * null for every environment, or the names given, each an environment
+ * or one run's gate as `<environment>@<run id>`.
  */
 type ApprovedEnvironments = string[] | null | undefined;
 
@@ -445,16 +443,12 @@ class Watch {
   }
 
   /**
-   * Whether the merge, or the commit's run, waits on the gate: a watched
-   * check waits in its run, or a rule requires a deployment to its
-   * environment. Two gates of one run both hold it, since a waiting job
-   * does not name its environment.
+   * Whether a watched check waits in the gate's run, so the watch cannot
+   * pass until the gate is approved. Two gates of one run both hold it,
+   * since a waiting job does not name its environment.
    */
   holdsWatch(gate: Gate): boolean {
-    return (
-      this.subject.required.deploymentEnvironments.includes(gate.environment) ||
-      this.gatedWatched.some((check) => check.run_id === gate.run_id)
-    );
+    return this.gatedWatched.some((check) => check.run_id === gate.run_id);
   }
 
   get pending(): Check[] {
@@ -689,7 +683,9 @@ await main(async () => {
 function covers(environments: ApprovedEnvironments, gate: Gate): boolean {
   return (
     environments !== undefined &&
-    (environments === null || environments.includes(gate.environment))
+    (environments === null ||
+      environments.includes(gate.environment) ||
+      environments.includes(`${gate.environment}@${gate.run_id}`))
   );
 }
 
@@ -724,12 +720,7 @@ function commitSubject(repository: string, sha: string): Subject {
     output: { repository, commit: sha },
     name: sha,
     sha,
-    required: {
-      contexts: [],
-      workflows: [],
-      deploymentEnvironments: [],
-      known: true,
-    },
+    required: { contexts: [], workflows: [], known: true },
     gatesHoldTheWatch: true,
   };
 }
@@ -783,9 +774,8 @@ function pullRequestSubject(repository: string, argument: string): Subject {
 
 /**
  * What the branch's rulesets and its classic protection require: status
- * check contexts, each pinned to an app when the rule names one,
- * workflows, by the path their runs report, and the environments a
- * ruleset wants deployed before the merge. Rulesets answer for any
+ * check contexts, each pinned to an app when the rule names one, and
+ * workflows, by the path their runs report. Rulesets answer for any
  * branch, and include the ones an organization adds. Classic protection
  * answers 404 for a branch without it, which means nothing from it, and
  * 403 without admin access, which leaves the requirements unknown. Its
@@ -828,14 +818,9 @@ function requirements(repository: string, branch: string): Requirements {
     .map(({ path }) => workflowPath(stringOrNull(path)))
     .filter((path) => path !== null);
 
-  const deploymentEnvironments = ruleParameters("required_deployments").flatMap(
-    (parameters) => strings(parameters.required_deployment_environments),
-  );
-
   return {
     contexts: latestOfEach(contexts, ({ name, app_id }) => `${name}:${app_id}`),
     workflows: [...new Set(workflows)],
-    deploymentEnvironments: [...new Set(deploymentEnvironments)],
     known: !protectionRefused,
   };
 }

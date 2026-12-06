@@ -237,15 +237,6 @@ export function records(value: unknown): JsonRecord[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
-/**
- * The strings of a JSON list, or none when the value is not a list.
- */
-export function strings(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-}
-
 export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
