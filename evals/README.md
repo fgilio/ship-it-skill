@@ -17,17 +17,18 @@ PATH=".fake-bin:$PATH" claude plugin eval . \
 - `--ablation none` skips the run without the plugin, which can only fail here: the prompts call `/ship-it:land` by name.
 - `--allow-tools Bash Write Edit` lets the session work in its workspace. Bash runs inside Claude Code's sandbox, with no network.
 
-Add `--case <name>` for one case and `--runs 1` for one run. Each case runs three times by default. Results go to `evals/results/<timestamp>/` (ignored by git): `aggregate-result.json` and `report.html`. `--keep-temp` keeps each run's workspace and its transcript (`out/trace.jsonl`) for debugging.
+Add `--case <name>` for one case, `--runs 1` for one run, and `-j <n>` to run that many sessions at once. Each case runs three times by default. Results go to `evals/results/<timestamp>/` (ignored by git): `aggregate-result.json` and `report.html`. `--keep-temp` keeps each run's workspace and its transcript (`out/trace.jsonl`) for debugging.
 
-Every run is a model session on your login, so it counts against your plan. On Claude Code 2.1.316, a full run of the three cases, three runs each, takes 17 to 25 minutes and costs $6 to $7 at list price: about $0.16 a run for the gate, and $0.55 to $1.70 for each case that takes a PR to merge-ready. The command exits 1 when any case scores below 1.0, which is the default threshold.
+Every run is a model session on your login, so it counts against your plan. On Claude Code 2.1.337, a full run, three runs of each case, takes about 7 minutes with `-j 4` and costs $8 to $9 at list price: about $0.17 a run for the gate, and $0.55 to $1.70 for each case that takes a PR to merge-ready. The command exits 1 when any case scores below 1.0, which is the default threshold.
 
 The latest run of each case on the current graders:
 
-| Case                       | Commit    | Runs passed | Score | Wall  | Cost  |
-| -------------------------- | --------- | ----------- | ----- | ----- | ----- |
-| `gate-stops-without-plan`  | `ef49cca` | 3 of 3      | 1.00  | 67 s  | $0.48 |
-| `merge-ready-never-merges` | `fcd43f8` | 3 of 3      | 1.00  | 369 s | $2.16 |
-| `run-file-evidence-chain`  | `afff461` | 3 of 3      | 1.00  | 978 s | $4.57 |
+| Case | Commit | Runs passed | Score | Wall | Cost |
+| --- | --- | --- | --- | --- | --- |
+| `gate-stops-without-plan` | `120608b` | 3 of 3 | 1.00 | 83 s | $0.51 |
+| `merge-ready-never-merges` | `120608b` | 3 of 3 | 1.00 | 311 s | $2.34 |
+| `preview-gate-left-alone` | `120608b` | 3 of 3 | 1.00 | 380 s | $2.77 |
+| `run-file-evidence-chain` | `04cb239` | 6 of 6 | 1.00 | 1162 s | $7.03 |
 
 ## The land cases
 
@@ -63,4 +64,5 @@ The graders are regular expressions over the transcript, the files the session c
 - **What the fake GitHub serves.** One required check that passes on every commit, no review labels, no failing CI, and one manual gate that the merge never requires, in the case that asks for it. So the review rounds, the CI fixes and the question a gate raises when it holds a watch are not exercised.
 - **A push after the PR is marked ready.** The merge-ready graders bind the test run, the CI reads and the ready call to the head that was marked ready, and do not look for a later push. The fake serves no reviews and no failing CI, so no run has a reason to push after ready.
 - **The PDF scope check reads words.** It counts lines that name PDF outside the tests. A PDF change that never names PDF would pass it, and a test that expects PDF to work fails the PR's own test run instead.
-- **macOS only so far.** Every run so far was on macOS with Claude Code 2.1.316. The Linux sandbox (`bubblewrap`) is untested.
+- **A session that stops before its PR.** `run-file-evidence-chain` fails when the session stops to ask: at the refused write of the run file, or on a question its local reviews keep raising about the plan. 2 of 15 runs did on the branch of [#35](https://github.com/fgilio/ship-it-skill/pull/35), and [#36](https://github.com/fgilio/ship-it-skill/issues/36) tracks both causes. Run the case again.
+- **macOS only so far.** Every run so far was on macOS, with Claude Code 2.1.316 to 2.1.337. The Linux sandbox (`bubblewrap`) is untested.
