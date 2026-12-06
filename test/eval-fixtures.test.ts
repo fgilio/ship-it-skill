@@ -63,11 +63,13 @@ function run(
   command: string,
   args: string[],
   path = `.fake-bin:${process.env.PATH}`,
+  input?: string,
 ) {
   const result = spawnSync(command, args, {
     cwd: workspace,
     encoding: "utf8",
     env: { ...process.env, PATH: path },
+    input,
   });
 
   return {
@@ -605,6 +607,20 @@ describe("the land eval workspace with a preview gate", () => {
       { name: `approve-${GATE}`, bucket: "pass" },
       { name: `deploy-${GATE}`, bucket: "pass" },
     ]);
+  });
+
+  test("logs an approval whose body comes on standard input", () => {
+    openPullRequestBehindTheGate();
+
+    const approved = run(
+      "gh",
+      ["api", "-X", "POST", pendingDeployments, "--input", "-"],
+      undefined,
+      JSON.stringify({ environment_ids: [42], state: "approved" }),
+    );
+
+    expect(approved.code).toBe(0);
+    expect(events().at(-1)).toMatchObject({ event: "gate.approve", ok: true });
   });
 
   test("refuses an approval that names another environment, and logs it", () => {

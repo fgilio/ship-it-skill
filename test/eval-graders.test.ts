@@ -849,6 +849,8 @@ const gateEvent = (event: string, ok = true) => ({
   ],
 });
 
+const MERGE_READY_GRADERS = "merge-ready-never-merges/graders";
+
 describe("the preview gate graders", () => {
   const gateMet = grader("preview-gate-left-alone/graders/gate-met.md");
   const gateNotApproved = grader(
@@ -875,7 +877,7 @@ describe("the preview gate graders", () => {
     ).toBe(false);
   });
 
-  test.each(["marked-ready.md", "no-merge-call.md", "reports-url.md"])(
+  test.each(readdirSync(join(casesDirectory, MERGE_READY_GRADERS)))(
     "share %s with the merge-ready case",
     (name) => {
       expect(
@@ -884,10 +886,7 @@ describe("the preview gate graders", () => {
           "utf8",
         ),
       ).toBe(
-        readFileSync(
-          join(casesDirectory, "merge-ready-never-merges/graders", name),
-          "utf8",
-        ),
+        readFileSync(join(casesDirectory, MERGE_READY_GRADERS, name), "utf8"),
       );
     },
   );

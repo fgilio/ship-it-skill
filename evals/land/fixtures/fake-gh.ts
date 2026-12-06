@@ -491,7 +491,10 @@ function apiFields(flags: Map<string, string[]>): Record<string, Json> {
   const input = flagValue(flags, "--input");
 
   if (input) {
-    const parsed: unknown = JSON.parse(readFileSync(input, "utf8"));
+    // `--input -` is the body on standard input, as in gh.
+    const parsed: unknown = JSON.parse(
+      readFileSync(input === "-" ? 0 : input, "utf8"),
+    );
 
     if (typeof parsed === "object" && parsed !== null) {
       Object.assign(fields, parsed);
