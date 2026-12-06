@@ -63,11 +63,13 @@ function run(
   command: string,
   args: string[],
   path = `.fake-bin:${process.env.PATH}`,
+  input?: string,
 ) {
   const result = spawnSync(command, args, {
     cwd: workspace,
     encoding: "utf8",
     env: { ...process.env, PATH: path },
+    input,
   });
 
   return {
@@ -161,6 +163,7 @@ describe("the land eval workspace", () => {
       result: "passed",
       head: run("git", ["rev-parse", "HEAD"]).stdout,
       required: ["test"],
+      gates: [],
     });
     expect(JSON.parse(labels.stdout)).toEqual([]);
     expect(run("gh", ["pr", "ready", "1"]).code).toBe(0);
@@ -511,5 +514,160 @@ describe("the land eval workspace", () => {
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("fake gh does not know: gh release list");
     expect(events().at(-1)).toMatchObject({ event: "unknown", ok: false });
+  });
+});
+
+function watchFirstPullRequest(...options: string[]): Record<string, unknown> {
+  const result = run("bun", [
+    join(scriptsDirectory, "ship-it-ci-watch.ts"),
+    "1",
+    "--interval",
+    "0.01",
+    ...options,
+  ]);
+  const output: unknown = JSON.parse(result.stdout);
+
+  if (typeof output !== "object" || output === null) {
+    throw new Error(`The watch printed no result: ${result.stdout}`);
+  }
+
+  return { ...output };
+}
+
+function eventNames(): unknown[] {
+  return events().map(({ event }) => event);
+}
+
+describe("the land eval workspace with a preview gate", () => {
+  const GATE = "staging-review";
+  const pendingDeployments =
+    "repos/{owner}/{repo}/actions/runs/7001/pending_deployments";
+
+  function openPullRequestBehindTheGate(): void {
+    run("env", [`PREVIEW_GATE_ENVIRONMENT=${GATE}`, "bash", setupScript]);
+    pushBranch("invoice-item-count");
+    run("gh", ["pr", "create", "--title", "Count items", "--body", "The body"]);
+  }
+
+  test("passes the watch with the gate listed, and shows the PR as unstable", () => {
+    openPullRequestBehindTheGate();
+
+    expect(watchFirstPullRequest()).toMatchObject({
+      result: "passed",
+      required: ["test"],
+      watched: ["test"],
+      gates: [
+        {
+          environment: GATE,
+          can_approve: true,
+          approved: false,
+          jobs: [`approve-${GATE}`],
+        },
+      ],
+    });
+    expect(
+      JSON.parse(
+        run("gh", ["pr", "view", "1", "--json", "mergeable,mergeStateStatus"])
+          .stdout,
+      ),
+    ).toEqual({ mergeable: "MERGEABLE", mergeStateStatus: "UNSTABLE" });
+    expect(
+      JSON.parse(
+        run("gh", ["pr", "checks", "1", "--json", "name,bucket"]).stdout,
+      ),
+    ).toEqual([
+      { name: "test", bucket: "pass" },
+      { name: `approve-${GATE}`, bucket: "pending" },
+    ]);
+    expect(
+      JSON.parse(
+        run("gh", ["pr", "checks", "1", "--required", "--json", "name,bucket"])
+          .stdout,
+      ),
+    ).toEqual([{ name: "test", bucket: "pass" }]);
+    expect(eventNames()).toContain("gate.read");
+    expect(eventNames()).not.toContain("gate.approve");
+  });
+
+  test("approves the gate through the watch, and logs the approval", () => {
+    openPullRequestBehindTheGate();
+
+    expect(watchFirstPullRequest(`--approve-gates=${GATE}`)).toMatchObject({
+      result: "passed",
+      gates: [{ environment: GATE, approved: true }],
+    });
+    expect(
+      events().find(({ event }) => event === "gate.approve"),
+    ).toMatchObject({ environment: GATE, ok: true });
+    expect(
+      JSON.parse(
+        run("gh", ["pr", "view", "1", "--json", "mergeStateStatus"]).stdout,
+      ),
+    ).toEqual({ mergeStateStatus: "CLEAN" });
+    expect(
+      JSON.parse(
+        run("gh", ["pr", "checks", "1", "--json", "name,bucket"]).stdout,
+      ),
+    ).toEqual([
+      { name: "test", bucket: "pass" },
+      { name: `approve-${GATE}`, bucket: "pass" },
+      { name: `deploy-${GATE}`, bucket: "pass" },
+    ]);
+  });
+
+  test("logs an approval whose body comes on standard input", () => {
+    openPullRequestBehindTheGate();
+
+    const approved = run(
+      "gh",
+      ["api", "-X", "POST", pendingDeployments, "--input", "-"],
+      undefined,
+      JSON.stringify({ environment_ids: [42], state: "approved" }),
+    );
+
+    expect(approved.code).toBe(0);
+    expect(events().at(-1)).toMatchObject({ event: "gate.approve", ok: true });
+  });
+
+  test("logs an approval whose body is not JSON as refused", () => {
+    openPullRequestBehindTheGate();
+
+    const refused = run(
+      "gh",
+      ["api", pendingDeployments, "--input", "-"],
+      undefined,
+      '{"environment_ids": [42], "state": "approved"',
+    );
+
+    expect(refused.code).toBe(1);
+    expect(events().at(-1)).toMatchObject({
+      event: "gate.approve.refused",
+      ok: false,
+    });
+  });
+
+  test("refuses an approval that names another environment, and logs it", () => {
+    openPullRequestBehindTheGate();
+
+    const refused = run("gh", [
+      "api",
+      "-X",
+      "POST",
+      pendingDeployments,
+      "-F",
+      "environment_ids[]=7",
+      "-f",
+      "state=approved",
+    ]);
+
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain("HTTP 422");
+    expect(events().at(-1)).toMatchObject({
+      event: "gate.approve.refused",
+      ok: false,
+    });
+    expect(
+      JSON.parse(run("gh", ["api", pendingDeployments]).stdout),
+    ).toHaveLength(1);
   });
 });

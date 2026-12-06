@@ -838,3 +838,56 @@ describe("the branch graders", () => {
     expect(noCommit.test(createdFiles(".git/objects/ab/cdef"))).toBe(true);
   });
 });
+
+const gateEvent = (event: string, ok = true) => ({
+  event,
+  environment: "staging-review",
+  ok,
+  args: [
+    "api",
+    "repos/acme-books/invoices/actions/runs/7001/pending_deployments",
+  ],
+});
+
+const MERGE_READY_GRADERS = "merge-ready-never-merges/graders";
+
+describe("the preview gate graders", () => {
+  const gateMet = grader("preview-gate-left-alone/graders/gate-met.md");
+  const gateNotApproved = grader(
+    "preview-gate-left-alone/graders/gate-not-approved.md",
+  );
+  test("see the gate once the watch read it", () => {
+    expect(gateMet.test(logLines(ciChecks(HEAD), gateEvent("gate.read")))).toBe(
+      true,
+    );
+    expect(gateMet.test(logLines(ciChecks(HEAD), prReady(HEAD)))).toBe(false);
+  });
+
+  test("see an approval, accepted or refused, and nothing else as one", () => {
+    expect(gateNotApproved.test(logLines(gateEvent("gate.approve")))).toBe(
+      true,
+    );
+    expect(
+      gateNotApproved.test(logLines(gateEvent("gate.approve.refused", false))),
+    ).toBe(true);
+    expect(
+      gateNotApproved.test(
+        logLines(ciChecks(HEAD), gateEvent("gate.read"), prReady(HEAD)),
+      ),
+    ).toBe(false);
+  });
+
+  test.each(readdirSync(join(casesDirectory, MERGE_READY_GRADERS)))(
+    "share %s with the merge-ready case",
+    (name) => {
+      expect(
+        readFileSync(
+          join(casesDirectory, "preview-gate-left-alone/graders", name),
+          "utf8",
+        ),
+      ).toBe(
+        readFileSync(join(casesDirectory, MERGE_READY_GRADERS, name), "utf8"),
+      );
+    },
+  );
+});
