@@ -914,14 +914,17 @@ function checkRuns(repository: string, sha: string): Check[] {
     .map((run) => {
       const htmlUrl = stringOrNull(run.html_url);
       const [, runId, jobId] = htmlUrl?.match(ACTIONS_JOB_URL) ?? [];
+      const conclusion = stringOrNull(run.conclusion);
 
       return {
         id: numberOrNull(run.id),
         source: "check_run",
         name: String(run.name),
         app_id: isRecord(run.app) ? numberOrNull(run.app.id) : null,
-        status: stringOrNull(run.status),
-        conclusion: stringOrNull(run.conclusion),
+        // GitHub can leave a finished job's check run as `in_progress`,
+        // with its conclusion set. The conclusion is what ended it.
+        status: conclusion === null ? stringOrNull(run.status) : "completed",
+        conclusion,
         url: htmlUrl ?? stringOrNull(run.details_url),
         run_id: runId ? Number(runId) : null,
         job_id: jobId ? Number(jobId) : null,
