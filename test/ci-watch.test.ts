@@ -604,6 +604,47 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(output.gates[0]?.approved).toBe(true);
   });
 
+  test("approves only the gates that hold the watch with --only-holding", async () => {
+    writeState({
+      rules: [requireContexts("approve-release")],
+      checkRuns: [
+        gate("approve-release", {
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-preview", {
+          run_id: OTHER_RUN,
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+      ],
+    });
+
+    const output = await watch("7", [
+      "--approve-gates=production",
+      "--only-holding",
+    ]);
+
+    expect(output.result).toBe("passed");
+    expect(
+      output.gates.map(({ run_id, approved }) => ({ run_id, approved })),
+    ).toEqual([
+      { run_id: RUN, approved: true },
+      { run_id: OTHER_RUN, approved: false },
+    ]);
+    expect(approvals()).toHaveLength(1);
+  });
+
+  test("refuses --only-holding without --approve-gates", async () => {
+    writeState();
+
+    const result = await sandbox.runScript("ship-it-ci-watch.ts", [
+      "7",
+      "--only-holding",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/--only-holding option narrows/);
+  });
+
   test("leaves a gate the user cannot approve", async () => {
     writeState({
       checkRuns: [

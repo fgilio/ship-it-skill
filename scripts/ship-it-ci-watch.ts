@@ -43,7 +43,8 @@ gates included, so a run that waits for a reviewer ends it as "gated".
 
 --approve-gates approves each gate the user can approve, with the
 environment's pending deployment, and keeps watching. With a value, it
-approves the named environments only.
+approves the named environments only. With --only-holding, it approves
+only the gates that hold the watch.
 
 Results: passed, failed, gated, none (no check registered in time),
 timeout, superseded (the head moved) and closed (the pull request closed).
@@ -61,6 +62,7 @@ Options:
   --register <minutes>              How long the checks get to register while nothing runs (default: 2)
   --first-check <minutes>           How long a head with nothing on it waits for its first check or run (default: 5)
   --approve-gates[=<environment>,...]  Approve each manual gate the user can approve, or those of the named environments
+  --only-holding                    With --approve-gates, approve only the gates that hold the watch
 `;
 
 const COMMIT_SHA = /^[0-9a-f]{7,40}$/i;
@@ -446,9 +448,10 @@ class Watch {
    * Approves each gate the user can approve, all of them or those of the
    * named environments, and says how many it approved, so the next read
    * sees the run move on. A refusal stays on the gate, so the result
-   * still names it.
+   * still names it. With `onlyHolding`, a gate that holds no watch stays
+   * as it is, even in a named environment.
    */
-  approveGates(environments: string[] | null): number {
+  approveGates(environments: string[] | null, onlyHolding: boolean): number {
     let approved = 0;
 
     for (const gate of this.gates.values()) {
@@ -456,7 +459,8 @@ class Watch {
         gate.approved ||
         gate.approval_error ||
         !gate.can_approve ||
-        (environments !== null && !environments.includes(gate.environment))
+        (environments !== null && !environments.includes(gate.environment)) ||
+        (onlyHolding && !this.holdsWatch(gate))
       ) {
         continue;
       }
@@ -547,7 +551,7 @@ await main(async () => {
   const { flags, positionals } = parseArguments(process.argv.slice(2), {
     usage: USAGE,
     valueFlags: ["repo", "timeout", "interval", "register", "first-check"],
-    optionalValueFlags: ["approve-gates"],
+    optionalValueFlags: ["approve-gates", "only-holding"],
   });
   const [target] = positionals;
 
@@ -570,6 +574,13 @@ await main(async () => {
   const firstCheckMs =
     positiveNumber(flags["first-check"] ?? 5, "first-check", USAGE) * 60_000;
   const approving = approvedEnvironments(flags["approve-gates"]);
+  const onlyHolding = flags["only-holding"] !== undefined;
+
+  if (onlyHolding && approving === undefined) {
+    throw new ScriptError(
+      `The --only-holding option narrows --approve-gates, so it needs it.\n\n${USAGE}`,
+    );
+  }
 
   const subject = COMMIT_SHA.test(target)
     ? commitSubject(repository, target)
@@ -597,7 +608,10 @@ await main(async () => {
 
     watch.read();
 
-    if (approving !== undefined && watch.approveGates(approving) > 0) {
+    if (
+      approving !== undefined &&
+      watch.approveGates(approving, onlyHolding) > 0
+    ) {
       continue;
     }
 
