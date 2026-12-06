@@ -16,7 +16,7 @@ It waits up to 45 minutes, so start it as a background command and act on its ou
 
 | Result | Meaning | Next |
 | --- | --- | --- |
-| `passed` | Every watched check passed | Report it, and the `gates` it lists, as "Manual gates" says. |
+| `passed` | Every watched check passed | Report it. A gate it lists is left, as "Manual gates" says. |
 | `failed` | A watched check failed. `failed` names it with its run and job | Read the failed jobs' logs (`gh run view <run id> --log-failed`), fix the cause, commit, push, and watch the new commit. For a cause outside the change (the same failure on the default branch, a flaky test, a service outage), re-run the failed jobs once (`gh run rerun <run id> --failed`) and watch again. A second failure goes to the user with the run's URL. |
 | `gated` | A watched check waits for an environment's approval | "Manual gates" below. |
 | `none` | No check registered within 2 minutes of the last activity, or nothing appeared on the head within 5 minutes. In the second case the script also exits 1 and says so on stderr | A PR whose `missing` names required checks waits for a check that never ran: escalate as blocked with the names, since the merge waits for them too. When nothing appeared at all, CI never started for the head: read the workflows' triggers, and escalate as blocked when the repository runs CI on this branch. Otherwise the commit has nothing to watch: say so. |
@@ -28,13 +28,17 @@ It waits up to 45 minutes, so start it as a background command and act on its ou
 
 A job that waits for an environment's reviewers is a manual gate, never CI. The script lists every gate it meets in `gates`: the run, its environment, whether the user can approve it (`can_approve`), and the jobs that wait. The jobs behind a gate register only once it is approved, so a queued job is queued for a runner and the watch keeps it. It waits for a gate only when the merge requires it, or on a commit's watch, where the run cannot end without it. When the base branch's classic protection cannot be read (`requirements_known` is false: no admin access), the merge may require a gate the watch cannot see, so it holds for every gate and the user says whether the merge waits for it. An environment's wait timer is not a gate: the job goes on by itself, and the watch waits through it.
 
-The report names each gate with its environment and URL, approved or not. Approving one has effects beyond CI (a deploy to that environment), so it takes the user's permission:
+**Leave a gate alone unless the user asked for its deploy.** A gate the watch did not wait for (every result but `gated`) is a deploy nobody asked for, such as a PR's staging preview. Do not approve it, ask about it or wait for it, and do not approve it to get an environment for the proof, a test or a review. It is not a pending check, and not a task for the user: CI is green and the PR is ready without it, even while GitHub shows the gate's job as waiting and the PR's merge state as `UNSTABLE` because of it. The report names it once, with its environment, as left.
+
+Approving a gate deploys to its environment, so it takes the user's permission. The user gave it when one of these holds:
 
 - The `deploy` skill's invocation, which covers the deploy's gates.
-- `gates: approve` in a land run file, or `--approve-gates` passed to the skill.
-- Otherwise, when `can_approve` is true, one AskUserQuestion per invocation, at the first gate met: it names the PR or commit, the gate, its environment and what approving does (the environment's URL when GitHub shows one), and offers to approve every gate this invocation meets, to leave them, or to decide each gate as it comes. The answer holds for the rest of the invocation.
+- `gates: approve` in a land run file, or `--approve-gates` passed to the skill: every gate.
+- The request asks for a deploy to the gate's environment ("deploy this PR to staging"), matched by the environment's name or URL: the gates of that environment only. A land run file records it as `gates: ["<environment>"]`.
 
-To approve, run the script again with `--approve-gates` for every gate, or `--approve-gates=<environment>` for the gates the user chose (several names with commas): it approves each of those the user can approve through the run's pending deployments, marks it `approved`, and watches on. With "each gate as it comes", a gate of another environment asks again before anything approves it. A gate the user cannot approve stays listed: escalate as blocked when the result is `gated`, and name it in the report otherwise. Never look for another way through: no other account, no admin bypass, no change to the environment's rules.
+A gate that holds the watch (`gated`) with no permission stops the work, so it is the one gate that raises a question. When `can_approve` is true, one AskUserQuestion per invocation, at the first such gate: it names the PR or commit, the gate, its environment and what approving does (the environment's URL when GitHub shows one), and offers to approve every gate that holds a watch of this invocation, to leave them, or to decide each as it comes. The answer holds for the rest of the invocation.
+
+To approve, run the script again with `--approve-gates` for every gate, or `--approve-gates=<environment>` for the gates the user chose (several names with commas): it approves each of those the user can approve through the run's pending deployments, marks it `approved`, and watches on. With "each as it comes", a gate of another environment asks again before anything approves it. A gate the user cannot approve stays listed: escalate as blocked when the result is `gated`, and name it in the report otherwise. Never look for another way through: no other account, no admin bypass, no change to the environment's rules.
 
 ## No-op merges
 

@@ -10,4 +10,4 @@ The merge mode decides where land stops.
 
 A chain of dependent PRs moves one link per merge. In `merge-ready` mode every link waits for the user's merge, so when the plan holds a chain, land says so before the user picks a mode.
 
-Picking `merge` or `auto-merge` is the user's permission for everything the deploy skill does: merging, and approving the deploy's manual gates.
+Picking `merge` or `auto-merge` is the user's permission for everything the deploy skill does: merging, and approving the manual gates of the deploy that merge starts. A gate on the PR itself, such as its staging preview, is not one of them.

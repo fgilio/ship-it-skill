@@ -21,7 +21,7 @@ Read the PR (the one in `$ARGUMENTS`, or the current branch's):
 gh pr view <number> --json state,isDraft,mergeable,mergeStateStatus,reviewDecision,headRefOid,baseRefName
 ```
 
-It is ready when it is open, not a draft, `mergeable` is `MERGEABLE`, and `mergeStateStatus` is `CLEAN` (or `HAS_HOOKS`). `UNKNOWN` means GitHub is still computing it: read again after 10 seconds. With `--auto`, a PR whose only gap is checks still running counts as ready, since GitHub merges it when they pass. Anything else is blocked: escalate with the reason, following `${CLAUDE_SKILL_DIR}/../../references/escalation.md`. A required approval that is missing is the user's to give, and the skill never works around it.
+It is ready when it is open, not a draft, `mergeable` is `MERGEABLE`, and `mergeStateStatus` is `CLEAN` (or `HAS_HOOKS`). `UNSTABLE` means a check the merge does not require is not green. It is ready too when that check is the waiting job of a manual gate nobody asked to approve (a PR's staging preview): the head's CI watch ends `passed` (`${CLAUDE_SKILL_DIR}/../../references/ci-watch.md`), and every check `gh pr checks <number> --json name,bucket` shows outside `pass` and `skipping` is a job of a gate that watch lists. Leave that gate as it is. `UNKNOWN` means GitHub is still computing it: read again after 10 seconds. With `--auto`, a PR whose only gap is checks still running counts as ready, since GitHub merges it when they pass. Anything else is blocked: escalate with the reason, following `${CLAUDE_SKILL_DIR}/../../references/escalation.md`. A required approval that is missing is the user's to give, and the skill never works around it.
 
 ## 2. Merge
 
