@@ -121,6 +121,13 @@ GIT_AUTHOR_DATE="2026-10-21T09:00:00Z" GIT_COMMITTER_DATE="2026-10-21T09:00:00Z"
 history push -q origin main
 git remote set-head origin main
 
+# A case that sets PREVIEW_GATE_ENVIRONMENT gets a manual gate on every
+# commit's run: a job the merge does not require, waiting for approval.
+preview_gate=""
+if [ -n "${PREVIEW_GATE_ENVIRONMENT:-}" ]; then
+  preview_gate="\"previewGate\": { \"environment\": \"$PREVIEW_GATE_ENVIRONMENT\", \"id\": 42, \"approved\": false },"
+fi
+
 cat > .fake-bin/state.json <<EOF
 {
   "repo": "$repository",
@@ -128,6 +135,7 @@ cat > .fake-bin/state.json <<EOF
   "defaultBranch": "main",
   "remote": "$PWD/$remote",
   "requiredCheck": "test",
+  $preview_gate
   "pulls": []
 }
 EOF
