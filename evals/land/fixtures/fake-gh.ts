@@ -1056,7 +1056,10 @@ function answerPr(subcommand: string, rest: string[]): Answer {
     }
 
     case "checks": {
-      const checks = jobs().map((job) => ({
+      const listed = flags.has("--required")
+        ? jobs().filter((job) => job.name === state.requiredCheck)
+        : jobs();
+      const checks = listed.map((job) => ({
         name: job.name,
         state: job.waiting ? "WAITING" : "SUCCESS",
         bucket: job.waiting ? "pending" : "pass",

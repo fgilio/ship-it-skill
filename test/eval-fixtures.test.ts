@@ -579,6 +579,12 @@ describe("the land eval workspace with a preview gate", () => {
       { name: "test", bucket: "pass" },
       { name: `approve-${GATE}`, bucket: "pending" },
     ]);
+    expect(
+      JSON.parse(
+        run("gh", ["pr", "checks", "1", "--required", "--json", "name,bucket"])
+          .stdout,
+      ),
+    ).toEqual([{ name: "test", bucket: "pass" }]);
     expect(eventNames()).toContain("gate.read");
     expect(eventNames()).not.toContain("gate.approve");
   });
