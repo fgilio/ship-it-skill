@@ -18,7 +18,7 @@ GitHub calls below use `gh`. When `gh api repos/{owner}/{repo}` fails (no `gh`, 
 
 ## 0. Continue
 
-When a run file of this repository (section 4) still has PRs that are not done, or a `guard.when` of `end` with a `guard.status` other than `done`, ask once whether to continue it. Yes: check each PR's state on GitHub, start each at its recorded step, run section 7 when it applies, and skip sections 1 to 3. A run file whose `guard` is `true` or `false` was written before `guard.when` existed: read `true` as `rounds` and `false` as `off`. No: start at the gate, and the old run file stays as the record.
+When a run file of this repository (section 4) still has PRs that are not done, or a `guard.when` of `end` with a `guard.status` other than `done`, ask once whether to continue it. Yes: check each PR's state on GitHub, start each at its recorded step, run section 7 when it applies, and skip sections 1 to 3. A run file whose `guard` is `true` or `false` was written before `guard.when` existed: read `true` as `rounds` and `false` as `off`. One whose `gates` is `leave` or `ask` was written before `holding_gates` existed: read it as that answer for every environment. No: start at the gate, and the old run file stays as the record.
 
 ## 1. Gate
 
