@@ -58,6 +58,7 @@ interface WatchOutput {
     approved: boolean;
     approval_error?: string;
     jobs: string[];
+    holds_watch: boolean;
   }[];
 }
 
@@ -208,6 +209,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
         can_approve: true,
         approved: false,
         jobs: ["approve-preview"],
+        holds_watch: false,
       },
     ]);
     expect(approvals()).toEqual([]);
@@ -386,6 +388,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(output.required).toEqual([]);
     expect(output.watched).toEqual(["lint", "test"]);
     expect(output.gates[0]?.jobs).toEqual(["approve-preview"]);
+    expect(output.gates[0]?.holds_watch).toBe(false);
     expect(
       sandbox
         .ghCalls()
@@ -430,6 +433,7 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
     expect(output.requirements_known).toBe(false);
     expect(output.required).toEqual([]);
     expect(output.gates[0]?.can_approve).toBe(true);
+    expect(output.gates[0]?.holds_watch).toBe(true);
   });
 
   test("does not let a review service's check alone count as registered", async () => {
@@ -490,6 +494,32 @@ describe("ship-it-ci-watch.ts on a pull request", () => {
       output.pending.map(({ name, status }) => ({ name, status })),
     ).toEqual([{ name: "approve-preview", status: "waiting" }]);
     expect(output.gates[0]?.can_approve).toBe(true);
+    expect(output.gates[0]?.holds_watch).toBe(true);
+  });
+
+  test("tells the gate that holds the watch from a preview gate in another run", async () => {
+    writeState({
+      rules: [requireContexts("approve-release")],
+      checkRuns: [
+        gate("approve-release", {
+          gate: { environment: PRODUCTION, can_approve: true, waitsAtPoll: 1 },
+        }),
+        gate("approve-preview", { run_id: OTHER_RUN }),
+      ],
+    });
+
+    const output = await watch();
+
+    expect(output.result).toBe("gated");
+    expect(
+      output.gates.map(({ environment, holds_watch }) => ({
+        environment,
+        holds_watch,
+      })),
+    ).toEqual([
+      { environment: "production", holds_watch: true },
+      { environment: "staging-review", holds_watch: false },
+    ]);
   });
 
   test("approves the gates the user can approve with --approve-gates and watches on", async () => {
@@ -899,6 +929,7 @@ describe("ship-it-ci-watch.ts on a commit", () => {
       output.pending.map(({ name, status }) => ({ name, status })),
     ).toEqual([{ name: "approve-production", status: "waiting" }]);
     expect(output.gates[0]?.environment).toBe("production");
+    expect(output.gates[0]?.holds_watch).toBe(true);
     expect(
       sandbox.ghCalls().some(([, path]) => path?.includes("/pulls/")),
     ).toBe(false);

@@ -34,7 +34,8 @@ status checks, and the jobs of the required workflows. When they name
 none, it covers every check on the head except a review service's
 (<service>-review:<kind>) and the manual gates. A job that waits for an
 environment's reviewers is a manual gate: the watch never waits for one
-unless the merge requires it, and lists each in "gates". A job that
+unless the merge requires it, and lists each in "gates", with
+"holds_watch" true when a watched check waits in its run. A job that
 waits for an environment's timer goes on by itself, so the watch waits.
 
 For a commit, the watch covers every check except a review service's,
@@ -426,6 +427,15 @@ class Watch {
     return this.watched.filter((check) => this.isHeldByGate(check));
   }
 
+  /**
+   * Whether a watched check waits in the gate's run, so the watch cannot
+   * pass until the gate is approved. Two gates of one run both hold it,
+   * since a waiting job does not name its environment.
+   */
+  holdsWatch(gate: Gate): boolean {
+    return this.gatedWatched.some((check) => check.run_id === gate.run_id);
+  }
+
   get pending(): Check[] {
     return this.watched.filter(
       (check) => check.status !== "completed" && !this.isHeldByGate(check),
@@ -515,7 +525,9 @@ class Watch {
         })),
       ],
       missing: this.missing,
-      gates: [...this.gates.values()],
+      gates: [...this.gates.values()].map((gate) =>
+        Object.assign({}, gate, { holds_watch: this.holdsWatch(gate) }),
+      ),
     });
   }
 }
