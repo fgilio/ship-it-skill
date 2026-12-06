@@ -492,9 +492,7 @@ function apiFields(flags: Map<string, string[]>): Record<string, Json> {
 
   if (input) {
     // `--input -` is the body on standard input, as in gh.
-    const parsed: unknown = JSON.parse(
-      readFileSync(input === "-" ? 0 : input, "utf8"),
-    );
+    const parsed = parsedBody(readFileSync(input === "-" ? 0 : input, "utf8"));
 
     if (typeof parsed === "object" && parsed !== null) {
       Object.assign(fields, parsed);
@@ -502,6 +500,18 @@ function apiFields(flags: Map<string, string[]>): Record<string, Json> {
   }
 
   return fields;
+}
+
+/**
+ * A body that is not JSON carries no fields, so its request still
+ * reaches its route and is logged there.
+ */
+function parsedBody(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
 }
 
 function text(value: Json | undefined): string {
@@ -729,9 +739,10 @@ function answerApi(rest: string[]): Answer {
     .replaceAll("{owner}", owner)
     .replaceAll("{repo}", name);
   const [path = "", query = ""] = rawPath.split("?");
-  const hasFields = Object.keys(fields).length > 0;
+  // As in gh, a request with fields or a body is a POST by default.
+  const hasBody = Object.keys(fields).length > 0 || flags.has("--input");
   const method = (
-    flagValue(flags, "-X", "--method") ?? (hasFields ? "POST" : "GET")
+    flagValue(flags, "-X", "--method") ?? (hasBody ? "POST" : "GET")
   ).toUpperCase();
   const search = new URLSearchParams(query);
   const repoPath = `repos/${state.repo}`;

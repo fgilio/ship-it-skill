@@ -623,6 +623,23 @@ describe("the land eval workspace with a preview gate", () => {
     expect(events().at(-1)).toMatchObject({ event: "gate.approve", ok: true });
   });
 
+  test("logs an approval whose body is not JSON as refused", () => {
+    openPullRequestBehindTheGate();
+
+    const refused = run(
+      "gh",
+      ["api", pendingDeployments, "--input", "-"],
+      undefined,
+      '{"environment_ids": [42], "state": "approved"',
+    );
+
+    expect(refused.code).toBe(1);
+    expect(events().at(-1)).toMatchObject({
+      event: "gate.approve.refused",
+      ok: false,
+    });
+  });
+
   test("refuses an approval that names another environment, and logs it", () => {
     openPullRequestBehindTheGate();
 
