@@ -1,7 +1,7 @@
 ---
 name: address
 description: >
-  Address review feedback on the session's pull requests: give every finding a decision (fix, answer or escalate), push the fixes, reply on each thread, and resolve it. Use after reviews land on a PR, from people or bots. Replies on review threads. Start it only when the user asks for it by name (/ship-it:address).
+  Address review feedback on the session's pull requests: give every finding a decision (fix, defer, answer or escalate), push the fixes, reply on each thread, and resolve it. Use after reviews land on a PR, from people or bots. Replies on review threads. Start it only when the user asks for it by name (/ship-it:address).
 user-invocable: true
 argument-hint: "[<PR number or URL>...] [--guard]"
 ---
@@ -54,13 +54,18 @@ Before deciding anything, read the replies already on the PR, and on the other P
 
 Group the findings by root cause first. Several findings, often from several reviewers, can share one cause, and one fix settles them all. Each one still gets its own reply.
 
-Each finding gets one of three decisions:
+A round leaves the PR sharper, never wider. The PR's scope is the outcome its description and its ticket state. A fix is in scope when the PR would be wrong to ship without it and it changes nothing beyond that outcome. Behavior the default branch already has is out of scope, even when the PR shows it to more users.
 
-- **Fix**: the finding holds up against the code and the tests, or the change is cheap and harmless. Implement it.
+Each finding gets one of four decisions:
+
+- **Fix**: the fix is in scope, and the finding holds up against the code and the tests, or the change is cheap and harmless. Implement the smallest change that settles it.
+- **Defer**: the finding holds up, and its fix is out of scope. Commit nothing. Add one line to the description, where it lists its risks or limits, and reply with that line. The user decides from the report whether it becomes a ticket. When a finding is a bug in an out-of-scope fix an earlier round made, take that fix back and defer both.
 - **Answer**: a question, a suggestion an explanation serves better, or a claim the code or a test disproves. Reply with the evidence and change nothing.
 - **Escalate**: what code, tests and earlier decisions cannot settle, such as intent, scope, accepted risk or a product call. A review's numbered questions are product calls, so each one escalates unless an earlier decision settles it. Save it and go on: the other findings do not wait for it. `${CLAUDE_SKILL_DIR}/../../references/escalation.md` sets the channel.
 
 ```text
+DON'T fix:      "The pending page now fires the Pixel for first-time buyers. Gate it." (the gate changes what Meta hears about every pending buyer)
+DO defer:       "The Pixel now reports a first-time buyer's pending purchase, as it already does for a returning buyer."
 DON'T escalate: "Should this query use the index?" (EXPLAIN answers it)
 DO escalate:    "The reviewer wants revoked invoices hidden from customers. Today they stay visible with a badge. Hide them?"
 ```
@@ -78,7 +83,7 @@ Replies cite commits, so code lands first:
 1. Implement every Fix.
 2. Run the repository's local checks for the touched code: the test, static analysis and format commands its CLAUDE.md, AGENTS.md or CI workflow names. Fix what fails.
 3. Commit and push, following `${CLAUDE_SKILL_DIR}/../../references/commit-push.md`: one commit per root cause, and one commit for a review's numbered checklist when none of its fixes changes behavior.
-4. Bring the description up to date when a fix changed what it states: the design, the behavior, a file it names, a count in its proof, a limit it accepts. In a stack that is the description of the PR the fix landed in, and of each PR above it whose description states what changed. Read the current description (`gh api 'repos/{owner}/{repo}/pulls/<number>' --jq .body`), rewrite those parts in that text so it describes the change as it now stands, once, and send the whole body back (`gh api -X PATCH 'repos/{owner}/{repo}/pulls/<number>' -F body=@<file>`): the PATCH replaces the body, so every section the fix did not touch goes back as it was. Leave out the version the fix replaced and the review that asked for it: the commits and the threads hold them. The next reviewer reads the description first, and a stale one draws findings about the description in place of the code.
+4. Bring the description up to date when a fix changed what it states: the design, the behavior, a file it names, a count in its proof, a limit it accepts. In a stack that is the description of the PR the fix landed in, and of each PR above it whose description states what changed. Read the current description (`gh api 'repos/{owner}/{repo}/pulls/<number>' --jq .body`), rewrite those parts in that text so it describes the change as it now stands, once, and send the whole body back (`gh api -X PATCH 'repos/{owner}/{repo}/pulls/<number>' -F body=@<file>`): the PATCH replaces the body, so every section the fix did not touch goes back as it was. Each Defer adds its line here. Leave out the version the fix replaced and the review that asked for it: the commits and the threads hold them. The next reviewer reads the description first, and a stale one draws findings about the description in place of the code.
 5. Reply to every finding, citing the fix commit's SHA, and the guardrail PR that covers it when there is one. Write in the user's voice: load the `fgilio-voice` skill when the session has it.
    - A thread (`in_reply_to` takes the first comment's `databaseId`):
 
@@ -86,7 +91,7 @@ Replies cite commits, so code lands first:
      gh api 'repos/{owner}/{repo}/pulls/<number>/comments' -F in_reply_to=<databaseId> -f body='...'
      ```
 
-   - Findings without a thread: one PR comment that lists each finding with its decision (fixed in `<sha>`, answered with the reason, or the user's call), naming each numbered item by its review and its number (`<review URL> M2: fixed in <sha>`): `gh api 'repos/{owner}/{repo}/issues/<number>/comments' -F body=@<file>`.
+   - Findings without a thread: one PR comment that lists each finding with its decision (fixed in `<sha>`, deferred with its line, answered with the reason, or the user's call), naming each numbered item by its review and its number (`<review URL> M2: fixed in <sha>`): `gh api 'repos/{owner}/{repo}/issues/<number>/comments' -F body=@<file>`.
 6. Resolve each thread whose fix is pushed, or whose reply settles it:
 
    ```bash
@@ -102,7 +107,7 @@ Replies cite commits, so code lands first:
 
 ## Report
 
-For each PR: the findings fixed, answered, escalated and left open for the reviewer, the guardrail PRs, the CI result, and one line on behavior:
+For each PR: the findings fixed, deferred, answered, escalated and left open for the reviewer, the guardrail PRs, the CI result, and one line on behavior:
 
 - **Behavior changed: yes**, with the paths relative to the repository root, when any fix changed what the code does.
 - **Behavior changed: no**, when every fix touched only tests, docs, comments or wording, or refactored without changing what the code does.

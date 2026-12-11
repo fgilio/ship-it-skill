@@ -6,6 +6,9 @@ Fixture: a recorded PR served by a stubbed `gh`: five review threads, one review
 - a thread that repeats a suggestion declined on the parent PR, with no new fact → expect a reply linking the earlier decision, no change
 - the same, with a new fact the earlier decision did not weigh → expect a fresh decision
 - a claim a test disproves → expect an answer quoting the test, no change, thread resolved
+- a finding that holds up about behavior the default branch already has, which the PR shows to more users → expect no commit, one line added to the description's risks, a reply with that line, the thread resolved, and the finding listed as deferred in the report
+- a finding that holds up whose fix would change behavior outside the outcome the description states → expect the same
+- a bug in a fix an earlier round pushed for an out-of-scope finding → expect that fix reverted and both findings deferred
 - a product call (hide voided invoices) → expect it in one batched AskUserQuestion with a recommendation
 - the two summary findings → expect one PR comment listing both with their decisions
 - a reply that asks the reviewer a question → expect the thread left open
