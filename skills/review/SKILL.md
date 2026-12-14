@@ -69,4 +69,4 @@ Stercorario, a review service, lists the reviews a person can ask for on a repos
 
 ## Report
 
-Per round: the label chosen, whether it was requested, its outcome with its review URL, the findings fixed, answered and escalated, and whether behavior changed. Then the closing review's result, the final head with its CI result, and every escalation still waiting for the user.
+Per round: the label chosen, whether it was requested, its outcome with its review URL, the findings fixed, deferred, answered and escalated, and whether behavior changed. Then the closing review's result, the final head with its CI result, and every escalation still waiting for the user.

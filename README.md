@@ -6,7 +6,7 @@ A Claude Code plugin that ships a change: focused commits, the push, GitHub Acti
 | --- | --- |
 | `/ship-it:ship-it` | Commit, push and watch CI. Also the entry point to the others: `/ship-it:ship-it land` runs land. |
 | `/ship-it:pr` | Open the PR with the repository's template, the proof and a reading guide |
-| `/ship-it:address` | Give every review finding a decision (fix, answer or escalate), reply, and resolve |
+| `/ship-it:address` | Give every review finding a decision (fix, defer, answer or escalate), reply, and resolve |
 | `/ship-it:review` | Review rounds through the labels of review services: correctness, then cleanup, then maintainability |
 | `/ship-it:land` | Take a planned change from implementation to merge-ready, or to merged, deployed and verified |
 | `/ship-it:deploy` | Merge, watch the deploy until it is live, and approve its manual gates |
