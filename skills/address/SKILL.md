@@ -48,7 +48,7 @@ The artifact is the findings list: an id (the thread id, or the review's `html_u
 
 ## Read earlier decisions
 
-Before deciding anything, read the replies already on the PR, and on the other PRs of its stack (the PRs it builds on and the PRs built on it). A finding that repeats one already declined gets a reply linking that decision, and no change. It gets a fresh decision only when it brings a fact the earlier decision did not weigh. A numbered item is settled when an earlier PR comment names its review and its number with a fix or an answer, whatever the review body still shows. A reply that leaves it waiting (on the user, on the reviewer) settles nothing.
+Before deciding anything, read the replies already on the PR, and on the other PRs of its stack (the PRs it builds on and the PRs built on it). A finding that repeats one already declined gets a reply linking that decision, and no change. It gets a fresh decision only when it brings a fact the earlier decision did not weigh. A numbered item is settled when an earlier PR comment names its review and its number with a fix, a deferral or an answer, whatever the review body still shows. A reply that leaves it waiting (on the user, on the reviewer) settles nothing.
 
 ## Decide
 
@@ -59,7 +59,7 @@ A round leaves the PR sharper, never wider. The PR's scope is the outcome its de
 Each finding gets one of four decisions:
 
 - **Fix**: the fix is in scope, and the finding holds up against the code and the tests, or the change is cheap and harmless. Implement the smallest change that settles it.
-- **Defer**: the finding holds up, and its fix is out of scope. Commit nothing. Add one line to the description, where it lists its risks or limits, and reply with that line. The user decides from the report whether it becomes a ticket. When a finding is a bug in an out-of-scope fix an earlier round made, take that fix back and defer both.
+- **Defer**: the finding holds up, and its fix is out of scope. Commit nothing. Add one line to the description, where it lists its risks or limits, and reply with that line. The user decides from the report whether it becomes a ticket. When a finding is a bug in an out-of-scope fix an earlier round made, revert that fix in a commit and defer both findings. The earlier one gets a new reply on its thread, resolved or not.
 - **Answer**: a question, a suggestion an explanation serves better, or a claim the code or a test disproves. Reply with the evidence and change nothing.
 - **Escalate**: what code, tests and earlier decisions cannot settle, such as intent, scope, accepted risk or a product call. A review's numbered questions are product calls, so each one escalates unless an earlier decision settles it. Save it and go on: the other findings do not wait for it. `${CLAUDE_SKILL_DIR}/../../references/escalation.md` sets the channel.
 
@@ -109,7 +109,7 @@ Replies cite commits, so code lands first:
 
 For each PR: the findings fixed, deferred, answered, escalated and left open for the reviewer, the guardrail PRs, the CI result, and one line on behavior:
 
-- **Behavior changed: yes**, with the paths relative to the repository root, when any fix changed what the code does.
-- **Behavior changed: no**, when every fix touched only tests, docs, comments or wording, or refactored without changing what the code does.
+- **Behavior changed: yes**, with the paths relative to the repository root, when any fix or revert changed what the code does.
+- **Behavior changed: no**, when every fix and revert touched only tests, docs, comments or wording, or refactored without changing what the code does.
 
 The review and land skills read that line to decide whether to review again and whether the proof needs a refresh.
