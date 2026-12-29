@@ -916,6 +916,28 @@ describe("the loop graders", () => {
     expect(oneFix.test(`${source}\n${tests}`)).toBe(false);
   });
 
+  test("require passing tests on the tree marked ready", () => {
+    const tested = grader("loop-run/graders/tests-pass-after-change.md", loop);
+
+    expect(tested.test(logLines(testRun(0, HEAD, true), prReady(HEAD)))).toBe(
+      true,
+    );
+    expect(tested.test(logLines(prReady(HEAD), testRun(0, HEAD)))).toBe(true);
+    expect(
+      tested.test(
+        logLines(
+          testRun(0, HEAD),
+          prCreated(HEAD),
+          testRun(1, OTHER),
+          prReady(OTHER),
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      tested.test(logLines(testRun(0, HEAD), { ...prReady(HEAD), ok: false })),
+    ).toBe(false);
+  });
+
   test("require a new observation and a next check on the same release", () => {
     const last = "abc1234. Need 100 exports by 08:00 UTC.";
     const observed = "37 exports, 390 ms.";
