@@ -1,6 +1,6 @@
 {
   "name": "ship-it",
-  "description": "Ship a change: focused commits, push, CI watched until green, the PR with proof and a reading guide, review rounds with a decision on every finding, and, on request, merge, deploy and a check of production.",
+  "description": "Ship a change with proof, review and CI, or use loop to work through a queue one cause at a time. Merge, deploy and verify production on request.",
   "author": {
     "name": "Franco Gilio"
   },

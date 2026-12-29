@@ -9,10 +9,37 @@ A Claude Code plugin that ships a change: focused commits, the push, GitHub Acti
 | `/ship-it:address` | Give every review finding a decision (fix, defer, answer or escalate), reply, and resolve |
 | `/ship-it:review` | Review rounds through the labels of review services: correctness, then cleanup, then maintainability |
 | `/ship-it:land` | Take a planned change from implementation to merge-ready, or to merged, deployed and verified |
+| `/ship-it:loop` | Turn notes into a reusable workflow or work through a queue one proven cause at a time |
 | `/ship-it:deploy` | Merge, watch the deploy until it is live, and approve its manual gates |
 | `/ship-it:verify` | Compare production after the deploy with production before it, now and two hours later |
 
 Claude starts a skill when you name it: as a command, or anywhere in a message (`use /ship-it:land`), even one sent while Claude is busy. Each description tells Claude to start the skill only when you name it. Claude follows that as an instruction and nothing enforces it, so a vague "ship it" can still start land, which asks for the merge mode before it writes code. `/ship-it:deploy` and `/ship-it:ship-it` keep `disable-model-invocation`, which Claude Code enforces: they start only from a command at the start of a message sent while Claude is idle, because either one can merge and approve a deploy's gates.
+
+## Loop
+
+Use `loop` when you have a queue and need to find the next fix. Use `land` when you already know what to build.
+
+```text
+/ship-it:ship-it loop build Rank export errors in Sentry by affected accounts. Compare CSV with text. Keep rounding unchanged. Verify the first nightly export. Save to exports.md.
+/ship-it:ship-it loop run exports.md
+/ship-it:ship-it loop resume
+```
+
+`build` returns a short Markdown workflow in your language or saves it where you ask. It stops there. You can skip it and give `run` a brief or an existing plan directly.
+
+```text
+Pick by impact → reproduce with a control
+├─ Needs a product decision or lacks proof → record why and try the next candidate
+└─ Proven cause → one fix, regression test, review, CI and QA → stop for human merge
+   └─ Resume → confirm rollout and check health
+      ├─ Regression → stop and escalate
+      ├─ Waiting for a sample or job → save the next check, hold dependent changes
+      └─ Verified → close the proven scope and pick again
+```
+
+Resume from a ticket or file with `/ship-it:loop resume TASK-42`. Naming a ticket here or designating it for progress in your brief authorizes edits only to its checkpoint block. Without a target, loop continues only if exactly one checkpoint is active (any status except `closed`). The default local checkpoint lives under `~/.claude/ship-it/loops/<owner>/<repo>/`. For another agent to take a later check, ask loop to keep it in a shared ticket. The ticket records the owner, UTC times, release and evidence needed. Scheduling the agent is separate.
+
+Loop checks health at rollout and compares signals at ten minutes. The workflow decides when enough evidence is in. Standalone `verify` keeps its two-hour follow-up.
 
 ## Land
 
@@ -90,7 +117,7 @@ With [bonsai](https://github.com/publicala/claude-plugins/tree/main/plugins/bons
 - `skills/<verb>/SKILL.md`: one skill per verb
 - `scripts/`: the scripts the skills run, and `skills/review/without-gh.md`: the review scripts' protocol by hand, for sessions without `gh`
 - `references/`: guidance the skills share: GitHub access through `gh` or MCP, commit and push, watching CI, proof, merge modes, escalation
-- `evals/`: the `claude plugin eval` suite for land, with how to run it in [`evals/README.md`](evals/README.md), and the eval plans per skill (`evals/<verb>/PLAN.md`)
+- `evals/`: the `claude plugin eval` suite for land and loop, with how to run it in [`evals/README.md`](evals/README.md), and the eval plans per skill (`evals/<verb>/PLAN.md`)
 - `test/`: tests for the scripts, against a fake `gh` (`bun test`)
 
 ## Development

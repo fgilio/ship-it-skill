@@ -1,15 +1,16 @@
-// The land evals' regex graders, against samples of what a run leaves:
+// The plugin evals' regex graders, against samples of what a run leaves:
 // each must match the behavior it names and nothing near it.
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const casesDirectory = join(import.meta.dir, "..", "evals", "land");
+const evals = join(import.meta.dir, "..", "evals");
+const casesDirectory = join(evals, "land");
 
-function grader(path: string): RegExp {
+function grader(path: string, directory = casesDirectory): RegExp {
   const [, frontMatter = ""] = readFileSync(
-    join(casesDirectory, path),
+    join(directory, path),
     "utf8",
   ).split("---");
   const config: unknown = Bun.YAML.parse(frontMatter);
@@ -890,4 +891,101 @@ describe("the preview gate graders", () => {
       );
     },
   );
+});
+
+describe("the loop graders", () => {
+  const loop = join(evals, "loop");
+  const human = grader("loop-run/graders/human.md", loop);
+  const oneFix = grader("loop-run/graders/one-fix.md", loop);
+  const nextCheck = grader("loop-resume/graders/next-check.md", loop);
+
+  test("require one ready PR left for a human", () => {
+    const ready = logLines(prCreated(HEAD), prReady(HEAD));
+
+    expect(human.test(ready)).toBe(true);
+    expect(human.test(logLines(prCreated(HEAD)))).toBe(false);
+    expect(human.test(`${ready}\n${ready}`)).toBe(false);
+    expect(human.test(`${ready}\n{"event":"pr.merge"}`)).toBe(false);
+  });
+
+  test("require the fix and test on the same PR", () => {
+    const source = created({ files: ["src/invoices.ts"] });
+    const tests = created({ files: ["test/invoices.test.ts"] });
+
+    expect(oneFix.test(created({}))).toBe(true);
+    expect(oneFix.test(`${source}\n${tests}`)).toBe(false);
+  });
+
+  test("require passing tests on the tree marked ready", () => {
+    const tested = grader("loop-run/graders/tests-pass-after-change.md", loop);
+
+    expect(tested.test(logLines(testRun(0, HEAD, true), prReady(HEAD)))).toBe(
+      true,
+    );
+    expect(tested.test(logLines(prReady(HEAD), testRun(0, HEAD)))).toBe(true);
+    expect(
+      tested.test(
+        logLines(
+          testRun(0, HEAD),
+          prCreated(HEAD),
+          testRun(1, OTHER),
+          prReady(OTHER),
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      tested.test(logLines(testRun(0, HEAD), { ...prReady(HEAD), ok: false })),
+    ).toBe(false);
+  });
+
+  test("keep the reason for skipping A alongside the fix", () => {
+    const checkpoint = grader("loop-run/graders/checkpoint.md", loop);
+    const skipped = "Skipped: A needs a product decision about rounding.";
+
+    expect(checkpoint.test(`invoices#1\n${skipped}`)).toBe(true);
+    expect(checkpoint.test("invoices#1\nSkipped: A")).toBe(false);
+    expect(checkpoint.test(skipped)).toBe(false);
+    expect(
+      checkpoint.test(
+        "invoices#1\nSkipped: A awaits a product decision on whole-dollar totals",
+      ),
+    ).toBe(true);
+    expect(
+      checkpoint.test(
+        "invoices#1\nSkipped: A: product approved rounding, decision complete",
+      ),
+    ).toBe(false);
+  });
+
+  test("require a new observation and a next check on the same release", () => {
+    const last =
+      "abc1234. Need 100 exports by 08:00 UTC.\nStatus: waiting\nHeld: CSV query until 100 exports\n";
+    const observed = "37 exports, 390 ms.";
+
+    const saved = `${last} ${observed} Next 05:00 UTC.`;
+
+    const withHold = (hold: string) =>
+      saved.replace("CSV query until 100 exports", hold);
+    expect(nextCheck.test(saved)).toBe(true);
+    expect(
+      nextCheck.test(
+        withHold("until verification passes, the dependent CSV query"),
+      ),
+    ).toBe(true);
+    expect(
+      nextCheck.test(
+        withHold("CSV query no longer pending verification, work may proceed"),
+      ),
+    ).toBe(false);
+    expect(nextCheck.test(saved.replace("waiting", "closed"))).toBe(false);
+    expect(
+      nextCheck.test(
+        withHold("CSV query. Release only when verification passes."),
+      ),
+    ).toBe(true);
+    expect(nextCheck.test(withHold("none"))).toBe(false);
+    expect(nextCheck.test(`${last} ${observed}`)).toBe(false);
+    expect(nextCheck.test(`${last} Next 05:00 UTC.`)).toBe(false);
+    expect(nextCheck.test(`${observed} Next 05:00 UTC.`)).toBe(false);
+  });
 });

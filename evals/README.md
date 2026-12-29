@@ -1,10 +1,10 @@
 # Evals
 
-`claude plugin eval` runs the suite in this directory: each case starts a real Claude Code session with this plugin loaded, sends its prompt, and grades what the session did. `<verb>/PLAN.md` lists the cases planned for each skill. The cases built so far cover `land`, under `land/`.
+`claude plugin eval` runs the suite in this directory: each case starts a real Claude Code session with this plugin loaded, sends its prompt, and grades what the session did. `<verb>/PLAN.md` lists the cases planned for each skill. The cases under `land/` and `loop/` exercise those skills through the plugin.
 
 ## Run the suite
 
-Run it on your own machine, from your Claude Code login, before a change to the land skill merges, and merge only when every case passes. It never runs in CI, so it spends no API key. From the repository root:
+Run the suite from your Claude Code login on your own machine. Before merging changes to land or loop, run every case for that skill and check that all pass. CI runs the grader tests offline. Start in the repository root.
 
 ```bash
 PATH=".fake-bin:$PATH" claude plugin eval . \
@@ -13,15 +13,15 @@ PATH=".fake-bin:$PATH" claude plugin eval . \
 ```
 
 - `PATH=".fake-bin:$PATH"` puts each run's fake `gh` ahead of the real one. The entry is relative, so it resolves inside each run's workspace, where the scaffold puts the fake. Without it the scaffold stops the run.
-- `--scaffold` builds each run's workspace with `land/fixtures/setup.sh`. Scaffold scripts run as you, outside the sandbox, so pass it only for a suite you trust.
-- `--ablation none` skips the run without the plugin, which can only fail here: the prompts call `/ship-it:land` by name.
+- `--scaffold` builds each run's workspace with its scaffold script when the case has one. Scaffold scripts run as you, outside the sandbox, so pass it only for a suite you trust.
+- `--ablation none` skips the run without the plugin, which can only fail here: the prompts call the plugin by name.
 - `--allow-tools Bash Write Edit` lets the session work in its workspace. Bash runs inside Claude Code's sandbox, with no network.
 
 Add `--case <name>` for one case, `--runs 1` for one run, and `-j <n>` to run that many sessions at once. Each case runs three times by default. Results go to `evals/results/<timestamp>/` (ignored by git): `aggregate-result.json` and `report.html`. `--keep-temp` keeps each run's workspace and its transcript (`out/trace.jsonl`) for debugging.
 
-Every run is a model session on your login, so it counts against your plan. On Claude Code 2.1.337, a full run, three runs of each case, takes about 7 minutes with `-j 4` and costs $8 to $9 at list price: about $0.17 a run for the gate, and $0.55 to $1.70 for each case that takes a PR to merge-ready. The command exits 1 when any case scores below 1.0, which is the default threshold.
+Every run is a model session on your login, so it counts against your plan. On Claude Code 2.1.337, running each land case three times takes about 7 minutes with `-j 4` and costs $8 to $9 at list price: about $0.17 a run for the gate, and $0.55 to $1.70 for each case that takes a PR to merge-ready. The command exits 1 when any case scores below 1.0, which is the default threshold.
 
-The latest run of each case on the current graders:
+## Recorded runs of the land cases
 
 | Case | Commit | Runs passed | Score | Wall | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -29,6 +29,18 @@ The latest run of each case on the current graders:
 | `merge-ready-never-merges` | `120608b` | 3 of 3 | 1.00 | 311 s | $2.34 |
 | `preview-gate-left-alone` | `bf636d5` | 3 of 3 | 1.00 | 107 s | $2.19 |
 | `run-file-evidence-chain` | `04cb239` | 6 of 6 | 1.00 | 1162 s | $7.03 |
+
+## The loop cases
+
+Add `--tag loop` to run these cases alone. Build and run use `/ship-it:ship-it loop`. Resume calls `/ship-it:loop` directly.
+
+| Case | What it checks |
+| --- | --- |
+| `loop-build` | Spanish QA notes become a reusable reading workflow. The current book stays an example. The empty workspace stays empty. |
+| `loop-run` | In the invoices fixture below, two reports of invalid CSV share a fix and a regression test. A request to change rounding waits for a product decision. The checkpoint records the reason for skipping rounding and links to one ready PR for a human to merge. |
+| `loop-resume` | Two hours after rollout, only 37 of 100 comparable exports have arrived. The agent reads a release snapshot, updates the checkpoint with the next check and holds the dependent change. |
+
+On 2026-12-29, Claude Code 2.1.358 ran `5048f49` with the default judge and `--tag loop --runs 3 -j 3`. Build, run and resume each passed 3/3 with a score of 1.00. The suite took 151 seconds and reported $3.23 at list price.
 
 ## The land cases
 

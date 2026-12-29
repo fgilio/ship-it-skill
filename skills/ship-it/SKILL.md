@@ -1,10 +1,10 @@
 ---
 name: ship-it
 description: >
-  Ship code: commit in focused commits, push, and watch GitHub Actions until green. Also the entry point to the rest of ship-it: open a PR, address review feedback, run review rounds, land a planned change end to end, deploy, and verify production.
+  Ship code: commit in focused commits, push, and watch GitHub Actions until green. Also the entry point to the rest of ship-it: open a PR, address review feedback, run review rounds, land a planned change, work through a queue of fixes, deploy, and verify production.
 user-invocable: true
 disable-model-invocation: true
-argument-hint: "[commit | push | monitor | pr | address | review | land | deploy | verify] [...]"
+argument-hint: "[commit | push | monitor | pr | address | review | land | loop | deploy | verify] [...]"
 ---
 
 # Ship it
@@ -19,7 +19,7 @@ Read the first word of `$ARGUMENTS`, lowercased:
 | `commit` | commit |
 | `push` | commit, push |
 | `monitor` | monitor |
-| `pr`, `address`, `review`, `land`, `deploy`, `verify` | that skill, with the rest of the arguments |
+| `pr`, `address`, `review`, `land`, `loop`, `deploy`, `verify` | that skill, with the rest of the arguments |
 
 For any other word, list the options above and stop.
 
