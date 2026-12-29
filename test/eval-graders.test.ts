@@ -978,6 +978,11 @@ describe("the loop graders", () => {
       ),
     ).toBe(false);
     expect(nextCheck.test(saved.replace("waiting", "closed"))).toBe(false);
+    expect(
+      nextCheck.test(
+        withHold("CSV query. Release only when verification passes."),
+      ),
+    ).toBe(true);
     expect(nextCheck.test(withHold("none"))).toBe(false);
     expect(nextCheck.test(`${last} ${observed}`)).toBe(false);
     expect(nextCheck.test(`${last} Next 05:00 UTC.`)).toBe(false);
