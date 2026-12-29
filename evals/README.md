@@ -32,12 +32,12 @@ Every run is a model session on your login, so it counts against your plan. On C
 
 ## The loop cases
 
-Add `--tag loop` to run these cases alone. They all start through `/ship-it:ship-it loop`.
+Add `--tag loop` to run these cases alone. Build and run use `/ship-it:ship-it loop`. Resume calls `/ship-it:loop` directly.
 
 | Case | What it checks |
 | --- | --- |
 | `loop-build` | Spanish QA notes become a reusable reading workflow. The current book stays an example. The empty workspace stays empty. |
-| `loop-run` | In the invoices fixture below, two reports of invalid CSV share a fix and a regression test. A request to change rounding waits for a product decision. The checkpoint links to one ready PR that the session leaves for a human. |
+| `loop-run` | In the invoices fixture below, two reports of invalid CSV share a fix and a regression test. A request to change rounding waits for a product decision. The checkpoint records the reason for skipping rounding and links to one ready PR for a human to merge. |
 | `loop-resume` | Two hours after rollout, only 37 of 100 comparable exports have arrived. The agent reads a release snapshot, updates the checkpoint with the next check and holds the dependent change. |
 
 ## The land cases

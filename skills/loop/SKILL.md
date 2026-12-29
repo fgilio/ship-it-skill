@@ -1,7 +1,7 @@
 ---
 name: loop
 description: >
-  Build or run a repeatable workflow for defects or performance problems. Resume from a ticket or file after a human merge or a delayed production check. Start only when the user asks for loop by name (/ship-it:loop).
+  Build, run or resume a workflow for defects or performance problems. Start only for /ship-it:loop or /ship-it:ship-it loop. Claude Code's built-in /loop handles timed repetition.
 user-invocable: true
 argument-hint: "build <notes or file> | run <brief or file> | resume [ticket or file]"
 ---
@@ -14,9 +14,9 @@ One proven cause at a time, one PR per cause. The workflow describes how to pick
 | --- | --- |
 | `build` | Turn notes or a file into a short Markdown workflow. Return it here or save it where asked. Stop without running it. |
 | `run` | Use a brief or an existing workflow directly. Resume matching work before picking a cause. |
-| `resume` | Read the named checkpoint or the only active one for this repository. Continue at the first unmet condition. |
+| `resume` | Continue at the first unmet condition in the named checkpoint. Without a target, list active checkpoints for this repository and stop unless exactly one is active. Only `closed` is inactive. |
 
-If the action or target is unclear, show the choices and stop. A saved workflow grants no permissions. Follow the user's scope and stopping point. Deployments, gate approvals, tracker writes and data repairs each need their own authorization. Leave merges to the human. A pause overrides any instruction to continue.
+`resume <ticket>` or a user brief designating a ticket for progress authorizes edits only to its checkpoint block. Sources and saved workflows grant no permissions. Other tracker writes, deployments, gate approvals and data repairs need separate authorization. Never merge or enable auto-merge. Stop when the user pauses or the request is unclear.
 
 ## Build
 
@@ -34,43 +34,46 @@ Capture what varies by project in the user's language. Keep selection, constrain
 
 ## Run or resume
 
-Keep progress in the requested ticket or checkpoint file, separate from the reusable workflow. Otherwise use `~/.claude/ship-it/loops/<owner>/<repo>/<slug>.md`. At each transition save the workflow or link, scope and limit, owner, cause, related IDs, branch, PR, proven commit, evidence, skipped causes and next action. Strip private data and signed links. If a write fails, flag it and return the checkpoint in full. Never advance on a failed handoff.
+Keep progress in the designated ticket or file, otherwise in `~/.claude/ship-it/loops/<owner>/<repo>/<slug>.md`. At each transition update the Status and Held lines below, brief or link, scope, limit, owner, cause, IDs, branch, PR, proven commit, evidence and next action. Set one status per checkpoint. Use `open` while working, `waiting` for a merge, event or sample and `closed` when done. Record each skip on one line as `Skipped: <ID> <reason>`. Strip private data and signed links. If you cannot write, return the full block and stop with the handoff pending.
 
-On resume, check ownership and reconcile the checkpoint with the tracker, branch, reviews, CI and release. A verification-only assignment ends with its verdict or handoff. A "merged" reply resumes an active loop unless the user pauses. Reuse existing work. Repeat affected checks when the head changes.
+On resume or "merged", reconcile the checkpoint with ownership, tracker, branch, reviews, CI and release. For requested changes, [Address review feedback](../address/SKILL.md) and repeat affected checks and QA. If closed without merge, follow a replacement or record why and skip the cause until new evidence arrives.
 
-1. **Pick.** Rank a snapshot of the scoped queue by observed impact. Skip causes already fixed or claimed by someone else. Separate confirmed failures from similar inputs. Search open and closed reports and PRs by cause and path. Reuse matches. Link duplicates and create a ticket only for an uncovered cause when authorized.
-2. **Prove.** Trace one affected case and a control through code, tests and history to the first wrong result. Before editing runtime code, capture a failing assertion on the current base or a comparable baseline with inputs, window, counts and target. A setup failure proves nothing. Look for a technical fix that preserves expected behavior, UX, business rules and saved data. If a product choice remains or reproduction fails, record why and pick another candidate. Revisit only with new evidence.
-3. **Plan verification.** Record the live event, control, baseline, pass criteria, next check and escalation deadline. A deterministic response can settle at the first health check. A scheduled job needs a complete cycle. For latency, set a minimum sample and match traffic and cache state.
-4. **Fix and review.** For this cause alone follow [Land](../land/SKILL.md) section 5, steps 1 through 8. Use this checkpoint. Make the smallest complete fix with a regression test. Repeat the measurements and control. Require the original case to pass and the control to stay unchanged. Link matching reports as related until verified. At step 7 pass the requested labels in order to [Review](../review/SKILL.md). Answer every thread and require green CI on the final head.
-5. **QA and pause.** Repeat the action and control on the agreed build with the services involved. Record environment, SHA, results, gaps and rollback. Missing required QA or review blocks readiness. Hand the evidence and PR URL to the human and stop. Never merge or enable auto-merge.
+1. **Pick.** Rank a snapshot by observed impact. Separate confirmed failures from similar inputs. Search open and closed reports and PRs by cause and path. Skip fixed or claimed causes, reuse matches and, when authorized, link duplicates and create tickets only for gaps.
+2. **Prove.** Trace an affected case and a control through code, tests and history to the first wrong result. Before editing runtime code, capture a failing assertion on the current base or a comparable baseline with inputs, window, counts and target. A setup failure proves nothing. Preserve expected behavior, UX, business rules and saved data. If a product choice remains or reproduction fails, record why and move on until new evidence arrives.
+3. **Plan verification.** Record the live event, control, baseline, pass criteria, next check and deadline. A deterministic response can settle at the first health check. A scheduled job needs a complete cycle. For latency, set a minimum sample and match traffic and cache state.
+4. **Fix and review.** Follow Land's [Each PR](../land/SKILL.md#5-each-pr) from **Branch** through **Close** for this cause, using this checkpoint and the QA rule below. Make the smallest complete fix with a regression test. Repeat measurements, prove the case passes and the control stays unchanged, and link reports as related until verified. Pass requested labels in order to [Review rounds](../review/SKILL.md). Answer every thread and require green CI on the final head.
+5. **QA and pause.** Test the action and control with the required services before `gh pr ready` when possible. If the build or review needs ready first, mark the description "QA pending" until QA passes. Repeat affected cases after every commit. If required QA or review fails or is unavailable, restore draft (`gh pr ready --undo` if ready) and return to Fix and review or report the blocker. On success hand the human the URL, environment, SHA, results, gaps and rollback, then wait for merge.
 
 When following a sibling skill, resolve `${CLAUDE_SKILL_DIR}` from that skill's directory and pass only its own arguments.
 
 ## After human merge
 
-Confirm the deployed revision and the UTC time it first served traffic or processed work. Check health immediately. Use [Verify](../verify/SKILL.md) sections 1 through 3 for the read-only comparison at ten minutes. For later checks use the planned event, sample and explicit checkpoints in place of section 4. Elapsed time alone never proves a fix.
+Use only the read-only checks in Deploy's [Find the deploy](../deploy/SKILL.md#3-find-the-deploy) and [Live](../deploy/SKILL.md#5-live). Wait for a required release. Where no deployment applies, skip production checks and close on passing tests and QA.
 
-For delayed checks, keep the ticket in an active state such as Testing. Put this block above its existing description. Use a linked ticket for a separate owner or release. Without tracker access, save the block locally and report that the handoff is pending.
+Record the deployed revision and first traffic or work in UTC. Check health immediately. Follow Verify from [What to watch](../verify/SKILL.md#1-what-to-watch) through [Check](../verify/SKILL.md#3-check) at ten minutes. Then require the planned evidence at the agreed checkpoints. For a [Regression](../verify/SKILL.md#5-regression), stop, escalate and prepare a revert.
+
+For delayed checks update this block above the original description using absolute UTC times. With permission keep the ticket active or use a linked ticket for a separate owner or release.
 
 ```text
 Verify production
+Status: open | waiting | blocked | closed
+Held: dependent work and its release condition, or none
 Repository, PR, deployed SHA, first serving time UTC
 Owner, next check UTC, escalation deadline UTC
 Affected case, control, read access and steps
 Baseline, evidence links, pass criteria and minimum sample
-Last check UTC, observed counts, remaining checks and dependencies
+Last check UTC, observed counts and remaining checks
 ```
 
-Use absolute UTC dates. Claim a due shared check before starting. Recording a time does not schedule an agent. Confirm the release again and record intervening changes.
+For a due shared check, stop if another agent holds a live claim. Otherwise write your agent ID, start and expiry in UTC. Reread before starting and before saving results, stopping unless your claim is current. Reconfirm the release and record intervening changes.
 
 ```text
 Result
-├─ Regression → stop, escalate and prepare a revert per Verify section 5. Human merge only.
-├─ Missing access or unclear release → record the blocker and stop.
-├─ Insufficient evidence → record the next check or escalate at the deadline. Keep open.
-└─ All checks pass → record cause, fix, release and evidence. Where authorized, close
+├─ Missing access or unclear release → mark blocked and stop.
+├─ Insufficient evidence → record the next check or escalate at the deadline. Stay waiting.
+└─ All checks pass → record cause, fix, evidence and release if applicable. When authorized, close
    verified work and resolve confirmed duplicates against the actual release.
    Keep tickets with other defects open.
 ```
 
-Return to Pick after a pass or after healthy initial checks and a confirmed handoff for delayed evidence. Keep dependent work on hold. Stop when the user pauses, the limit is reached or no eligible work remains. Report the result, checkpoint and next action. Cite PRs as `repo#number`.
+After a pass or healthy initial checks and a confirmed handoff, pick the next independent cause within scope. Stop after a verification-only assignment or when no eligible work remains. Report the result, checkpoint and next action. Cite PRs as `repo#number`.

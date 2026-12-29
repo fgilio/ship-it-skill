@@ -37,7 +37,7 @@ Pick by impact → reproduce with a control
       └─ Verified → close the proven scope and pick again
 ```
 
-Resume from a ticket or file with `/ship-it:loop resume TASK-42` or leave the target out when only one checkpoint is active. The default local checkpoint lives under `~/.claude/ship-it/loops/<owner>/<repo>/`. For another agent to take a later check, ask loop to keep it in a shared ticket. The ticket records the owner, UTC times, release and evidence needed. Scheduling the agent is separate.
+Resume from a ticket or file with `/ship-it:loop resume TASK-42`. Naming a ticket here or designating it for progress in your brief authorizes edits only to its checkpoint block. Without a target, loop continues only if exactly one checkpoint is active (any status except `closed`). The default local checkpoint lives under `~/.claude/ship-it/loops/<owner>/<repo>/`. For another agent to take a later check, ask loop to keep it in a shared ticket. The ticket records the owner, UTC times, release and evidence needed. Scheduling the agent is separate.
 
 Loop checks health at rollout and compares signals at ten minutes. The workflow decides when enough evidence is in. Standalone `verify` keeps its two-hour follow-up.
 
