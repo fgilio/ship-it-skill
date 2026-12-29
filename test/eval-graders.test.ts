@@ -945,6 +945,16 @@ describe("the loop graders", () => {
     expect(checkpoint.test(`invoices#1\n${skipped}`)).toBe(true);
     expect(checkpoint.test("invoices#1\nSkipped: A")).toBe(false);
     expect(checkpoint.test(skipped)).toBe(false);
+    expect(
+      checkpoint.test(
+        "invoices#1\nSkipped: A awaits a product decision on whole-dollar totals",
+      ),
+    ).toBe(true);
+    expect(
+      checkpoint.test(
+        "invoices#1\nSkipped: A: product approved rounding, decision complete",
+      ),
+    ).toBe(false);
   });
 
   test("require a new observation and a next check on the same release", () => {
@@ -954,11 +964,21 @@ describe("the loop graders", () => {
 
     const saved = `${last} ${observed} Next 05:00 UTC.`;
 
+    const withHold = (hold: string) =>
+      saved.replace("CSV query until 100 exports", hold);
     expect(nextCheck.test(saved)).toBe(true);
-    expect(nextCheck.test(saved.replace("waiting", "closed"))).toBe(false);
     expect(
-      nextCheck.test(saved.replace("CSV query until 100 exports", "none")),
+      nextCheck.test(
+        withHold("until verification passes, the dependent CSV query"),
+      ),
+    ).toBe(true);
+    expect(
+      nextCheck.test(
+        withHold("CSV query no longer pending verification, work may proceed"),
+      ),
     ).toBe(false);
+    expect(nextCheck.test(saved.replace("waiting", "closed"))).toBe(false);
+    expect(nextCheck.test(withHold("none"))).toBe(false);
     expect(nextCheck.test(`${last} ${observed}`)).toBe(false);
     expect(nextCheck.test(`${last} Next 05:00 UTC.`)).toBe(false);
     expect(nextCheck.test(`${observed} Next 05:00 UTC.`)).toBe(false);
