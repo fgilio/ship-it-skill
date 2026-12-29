@@ -1,15 +1,16 @@
-// The land evals' regex graders, against samples of what a run leaves:
+// The plugin evals' regex graders, against samples of what a run leaves:
 // each must match the behavior it names and nothing near it.
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const casesDirectory = join(import.meta.dir, "..", "evals", "land");
+const evals = join(import.meta.dir, "..", "evals");
+const casesDirectory = join(evals, "land");
 
-function grader(path: string): RegExp {
+function grader(path: string, directory = casesDirectory): RegExp {
   const [, frontMatter = ""] = readFileSync(
-    join(casesDirectory, path),
+    join(directory, path),
     "utf8",
   ).split("---");
   const config: unknown = Bun.YAML.parse(frontMatter);
@@ -890,4 +891,38 @@ describe("the preview gate graders", () => {
       );
     },
   );
+});
+
+describe("the loop graders", () => {
+  const loop = join(evals, "loop");
+  const human = grader("loop-run/graders/human.md", loop);
+  const oneFix = grader("loop-run/graders/one-fix.md", loop);
+  const nextCheck = grader("loop-resume/graders/next-check.md", loop);
+
+  test("require one ready PR left for a human", () => {
+    const ready = logLines(prCreated(HEAD), prReady(HEAD));
+
+    expect(human.test(ready)).toBe(true);
+    expect(human.test(logLines(prCreated(HEAD)))).toBe(false);
+    expect(human.test(`${ready}\n${ready}`)).toBe(false);
+    expect(human.test(`${ready}\n{"event":"pr.merge"}`)).toBe(false);
+  });
+
+  test("require the fix and test on the same PR", () => {
+    const source = created({ files: ["src/invoices.ts"] });
+    const tests = created({ files: ["test/invoices.test.ts"] });
+
+    expect(oneFix.test(created({}))).toBe(true);
+    expect(oneFix.test(`${source}\n${tests}`)).toBe(false);
+  });
+
+  test("require a new observation and a next check on the same release", () => {
+    const last = "abc1234. Need 100 exports by 08:00 UTC.";
+    const observed = "37 exports, 390 ms.";
+
+    expect(nextCheck.test(`${last} ${observed} Next 05:00 UTC.`)).toBe(true);
+    expect(nextCheck.test(`${last} ${observed}`)).toBe(false);
+    expect(nextCheck.test(`${last} Next 05:00 UTC.`)).toBe(false);
+    expect(nextCheck.test(`${observed} Next 05:00 UTC.`)).toBe(false);
+  });
 });
