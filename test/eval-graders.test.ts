@@ -939,10 +939,15 @@ describe("the loop graders", () => {
   });
 
   test("require a new observation and a next check on the same release", () => {
-    const last = "abc1234. Need 100 exports by 08:00 UTC.";
+    const last =
+      "abc1234. Need 100 exports by 08:00 UTC.\nVerification: open\nDependent query: held\n";
     const observed = "37 exports, 390 ms.";
 
-    expect(nextCheck.test(`${last} ${observed} Next 05:00 UTC.`)).toBe(true);
+    const saved = `${last} ${observed} Next 05:00 UTC.`;
+
+    expect(nextCheck.test(saved)).toBe(true);
+    expect(nextCheck.test(saved.replace("open", "closed"))).toBe(false);
+    expect(nextCheck.test(saved.replace("held", "ready"))).toBe(false);
     expect(nextCheck.test(`${last} ${observed}`)).toBe(false);
     expect(nextCheck.test(`${last} Next 05:00 UTC.`)).toBe(false);
     expect(nextCheck.test(`${observed} Next 05:00 UTC.`)).toBe(false);
